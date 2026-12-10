@@ -2,21 +2,21 @@ export const DIRECTIONS = {
   minimal: {
     label: "Quiet Structure",
     short: "Minimal",
-    description: "Clean lines, restrained details and a precise silhouette.",
+    description: "Clean drape, restrained layers and a measured silhouette",
     color: "#d8d0c4",
     accent: "#252421",
   },
   expressive: {
     label: "Expressive Contrast",
     short: "Expressive",
-    description: "Bold proportion, visible layering and a stronger focal point.",
+    description: "Bold shoulder volume, tonal contrast and a clear focal point",
     color: "#c86a32",
     accent: "#24211f",
   },
   utility: {
     label: "Everyday Utility",
     short: "Utility",
-    description: "Practical construction, movement and useful details.",
+    description: "Practical layering, fluid movement and modular details",
     color: "#a6a28e",
     accent: "#34332d",
   },
@@ -32,7 +32,7 @@ export const MATERIALS = {
     note: "Stronger drape and finish, with less budget left for construction details.",
   },
   affordable: {
-    label: "Affordable cotton blend",
+    label: "Cotton blend",
     cost: 16,
     appearance: 3,
     comfort: 4,
@@ -127,7 +127,7 @@ export function evaluateDesign(state) {
       level: "critical",
       title: "Production scope exceeds the prototype budget",
       body: `The current concept uses ${cost} of 100 budget units. Reduce construction details or change material to continue.`,
-      action: state.material === "premium" ? "Compare the affordable cotton blend." : "Remove one construction detail.",
+      action: state.material === "premium" ? "Compare Cotton blend." : "Remove one construction detail.",
     });
   } else if (remaining < 15) {
     feedback.push({
@@ -178,7 +178,7 @@ export function evaluateDesign(state) {
   } else {
     feedback.push({
       level: "neutral",
-      title: "Practicality supports a youth capsule look",
+      title: "Practicality supports a wearable capsule look",
       body: "The concept can plausibly move through everyday use within this simplified scenario.",
       action: "Check whether the visual direction still feels distinctive.",
     });
