@@ -1,7 +1,7 @@
 import * as THREE from "./vendor/three.module.js";
 import { OrbitControls } from "./vendor/examples/jsm/controls/OrbitControls.js";
 import { GLTFLoader } from "./vendor/examples/jsm/loaders/GLTFLoader.js";
-import { DETAILS, DIRECTIONS, MATERIALS, PALETTES, SILHOUETTES, describeChanges, evaluateDesign, initialState, snapshotDesign } from "./engine.mjs?v=8";
+import { DETAILS, DIRECTIONS, MATERIALS, PALETTES, SILHOUETTES, describeChanges, evaluateDesign, initialState, snapshotDesign } from "./engine.mjs?v=17";
 
 THREE.Cache.enabled = true;
 
@@ -170,12 +170,13 @@ const VIEW_PRESETS = {
   front: new THREE.Vector3(5.8, 0.9, 16.0),
   side: new THREE.Vector3(16.8, 0.9, 0),
   back: new THREE.Vector3(0, 0.9, -16.8),
+  detail: new THREE.Vector3(2.4, 0.95, 6.2),
 };
 
 function createStudioEnvironment(renderer) {
   const pmrem = new THREE.PMREMGenerator(renderer);
   const envScene = new THREE.Scene();
-  envScene.background = new THREE.Color("#EAE4D9");
+  envScene.background = new THREE.Color("#0B0B0E");
   const addPanel = (color, intensity, position, size) => {
     const panel = new THREE.Mesh(
       new THREE.PlaneGeometry(size[0], size[1]),
@@ -185,10 +186,10 @@ function createStudioEnvironment(renderer) {
     panel.lookAt(0, 0, 0);
     envScene.add(panel);
   };
-  addPanel("#FFF9F0", 2.1, [7, 8, 6], [10, 10]);
-  addPanel("#F1ECE4", 1.1, [-8, 3, 5], [12, 8]);
-  addPanel("#FFFFFF", 1.5, [0, 7, -8], [14, 6]);
-  addPanel("#DDD4C5", 0.7, [0, -7, 0], [16, 16]);
+  addPanel("#FFFFFF", 2.6, [7, 8, 6], [10, 10]);
+  addPanel("#E2E8F0", 1.6, [-8, 3, 5], [12, 8]);
+  addPanel("#FFFFFF", 2.4, [0, 7, -8], [14, 6]);
+  addPanel("#2A2A30", 0.6, [0, -7, 0], [16, 16]);
   const renderTarget = pmrem.fromScene(envScene, 0.04);
   envScene.traverse((node) => {
     node.geometry?.dispose?.();
@@ -198,27 +199,183 @@ function createStudioEnvironment(renderer) {
   return renderTarget;
 }
 
-function createFabricBumpTexture() {
-  const canvas = document.createElement("canvas");
-  canvas.width = 64;
-  canvas.height = 64;
-  const ctx = canvas.getContext("2d");
-  if (!ctx) return null;
-  ctx.fillStyle = "#808080";
-  ctx.fillRect(0, 0, 64, 64);
-  for (let y = 0; y < 64; y += 2) {
-    for (let x = 0; x < 64; x += 2) {
-      const warp = ((x + y) >> 1) % 2 === 0 ? 18 : -16;
-      const v = 128 + warp;
-      ctx.fillStyle = `rgb(${v},${v},${v})`;
-      ctx.fillRect(x, y, 2, 1);
+const TEXTURE_SIZE = 256;
+const UV_SCALE = 2.6;
+
+function buildPbrSetFromHeight(heightField, { normalStrength, mapMin, mapMax, roughMin, roughMax, repeat, anisotropy }) {
+  const size = TEXTURE_SIZE;
+  const normalData = new Uint8Array(size * size * 4);
+  const albedoData = new Uint8Array(size * size * 4);
+  const roughData = new Uint8Array(size * size * 4);
+  const idx = (x, y) => ((y + size) % size) * size + ((x + size) % size);
+
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const i = y * size + x;
+      const p = i * 4;
+      const h = heightField[i];
+
+      const tl = heightField[idx(x - 1, y - 1)];
+      const t = heightField[idx(x, y - 1)];
+      const tr = heightField[idx(x + 1, y - 1)];
+      const l = heightField[idx(x - 1, y)];
+      const r = heightField[idx(x + 1, y)];
+      const bl = heightField[idx(x - 1, y + 1)];
+      const b = heightField[idx(x, y + 1)];
+      const br = heightField[idx(x + 1, y + 1)];
+
+      const dX = (tr + 2 * r + br - (tl + 2 * l + bl)) * normalStrength;
+      const dY = (bl + 2 * b + br - (tl + 2 * t + tr)) * normalStrength;
+      const len = Math.hypot(-dX, -dY, 1);
+
+      normalData[p] = Math.round(((-dX / len) * 0.5 + 0.5) * 255);
+      normalData[p + 1] = Math.round(((-dY / len) * 0.5 + 0.5) * 255);
+      normalData[p + 2] = Math.round(((1 / len) * 0.5 + 0.5) * 255);
+      normalData[p + 3] = 255;
+
+      const albedoVal = Math.round(mapMin + h * (mapMax - mapMin));
+      albedoData[p] = albedoVal;
+      albedoData[p + 1] = albedoVal;
+      albedoData[p + 2] = albedoVal;
+      albedoData[p + 3] = 255;
+
+      const roughVal = Math.round(roughMax - h * (roughMax - roughMin));
+      roughData[p] = roughVal;
+      roughData[p + 1] = roughVal;
+      roughData[p + 2] = roughVal;
+      roughData[p + 3] = 255;
     }
   }
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.wrapS = THREE.RepeatWrapping;
-  texture.wrapT = THREE.RepeatWrapping;
-  texture.repeat.set(14, 14);
-  return texture;
+
+  const makeTex = (data, colorSpace) => {
+    const tex = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(repeat, repeat);
+    tex.colorSpace = colorSpace;
+    tex.generateMipmaps = true;
+    tex.minFilter = THREE.LinearMipmapLinearFilter;
+    tex.magFilter = THREE.LinearFilter;
+    tex.anisotropy = anisotropy;
+    tex.needsUpdate = true;
+    return tex;
+  };
+
+  return {
+    map: makeTex(albedoData, THREE.SRGBColorSpace),
+    normalMap: makeTex(normalData, THREE.NoColorSpace),
+    roughnessMap: makeTex(roughData, THREE.NoColorSpace),
+  };
+}
+
+function createMaterialTextureSets(renderer) {
+  const size = TEXTURE_SIZE;
+  const anisotropy = Math.min(8, renderer?.capabilities?.getMaxAnisotropy?.() || 1);
+  const hash = (x, y, seed = 17) => {
+    const n = Math.sin(x * 12.9898 + y * 78.233 + seed * 37.719) * 43758.5453;
+    return n - Math.floor(n);
+  };
+
+  // Structured Silk-Wool Satin Twill: crisp 45-deg 2/2 diagonal ribs + luminous warp highlights
+  const premiumField = new Float32Array(size * size);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const twill = 0.5 + 0.5 * Math.sin(((x + y) / size) * Math.PI * 2 * 32);
+      const warp = 0.5 + 0.5 * Math.sin((x / size) * Math.PI * 2 * 64);
+      const grain = hash(x, y, 3) * 0.06;
+      premiumField[y * size + x] = Math.min(1, Math.max(0, twill * 0.72 + warp * 0.22 + grain));
+    }
+  }
+
+  // Heavy Dry Slub Cotton Canvas: coarse orthogonal plain weave + fiber slub irregularities
+  const cottonField = new Float32Array(size * size);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const u = (x / size) * 16;
+      const v = (y / size) * 16;
+      const cellX = Math.floor(u);
+      const cellY = Math.floor(v);
+      const fx = u - cellX;
+      const fy = v - cellY;
+      const warpOver = (cellX + cellY) % 2 === 0;
+      const warpThread = Math.sin(fx * Math.PI) * (0.85 + 0.15 * hash(cellX, Math.floor(y / 32), 11));
+      const weftThread = Math.sin(fy * Math.PI) * (0.85 + 0.15 * hash(Math.floor(x / 32), cellY, 29));
+      const weave = warpOver ? Math.max(warpThread, weftThread * 0.42) : Math.max(weftThread, warpThread * 0.42);
+      const fiberNoise = (hash(x, y, 7) - 0.5) * 0.18;
+      cottonField[y * size + x] = Math.min(1, Math.max(0, weave * 0.88 + fiberNoise + 0.06));
+    }
+  }
+
+  return {
+    premium: buildPbrSetFromHeight(premiumField, {
+      normalStrength: 1.15,
+      mapMin: 242,
+      mapMax: 255,
+      roughMin: 74,
+      roughMax: 118,
+      repeat: 6.5,
+      anisotropy,
+    }),
+    affordable: buildPbrSetFromHeight(cottonField, {
+      normalStrength: 1.85,
+      mapMin: 226,
+      mapMax: 254,
+      roughMin: 232,
+      roughMax: 255,
+      repeat: 5.2,
+      anisotropy,
+    }),
+  };
+}
+
+function ensureGarmentUVs(node) {
+  const geo = node.geometry;
+  if (!geo || geo.attributes.uv || !geo.attributes.position) return;
+  // Preserve smooth shading across crease seams before un-indexing for per-triangle planar UVs.
+  if (!geo.attributes.normal) geo.computeVertexNormals();
+  const nonIndexed = geo.index ? geo.toNonIndexed() : geo;
+  if (nonIndexed !== geo) {
+    geo.dispose();
+    node.geometry = nonIndexed;
+  }
+  const pos = nonIndexed.attributes.position;
+  const uvs = new Float32Array(pos.count * 2);
+  const a = new THREE.Vector3();
+  const b = new THREE.Vector3();
+  const c = new THREE.Vector3();
+  const ab = new THREE.Vector3();
+  const ac = new THREE.Vector3();
+  const fn = new THREE.Vector3();
+
+  for (let i = 0; i < pos.count; i += 3) {
+    a.fromBufferAttribute(pos, i);
+    b.fromBufferAttribute(pos, i + 1);
+    c.fromBufferAttribute(pos, i + 2);
+    ab.subVectors(b, a);
+    ac.subVectors(c, a);
+    fn.crossVectors(ab, ac);
+    const ax = Math.abs(fn.x);
+    const ay = Math.abs(fn.y);
+    const az = Math.abs(fn.z);
+    for (let k = 0; k < 3; k++) {
+      const vi = i + k;
+      const vx = pos.getX(vi);
+      const vy = pos.getY(vi);
+      const vz = pos.getZ(vi);
+      const ui = vi * 2;
+      if (ay >= ax && ay >= az) {
+        uvs[ui] = vx * UV_SCALE;
+        uvs[ui + 1] = vz * UV_SCALE;
+      } else if (ax >= az) {
+        uvs[ui] = vz * UV_SCALE;
+        uvs[ui + 1] = vy * UV_SCALE;
+      } else {
+        uvs[ui] = vx * UV_SCALE;
+        uvs[ui + 1] = vy * UV_SCALE;
+      }
+    }
+  }
+  nonIndexed.setAttribute("uv", new THREE.BufferAttribute(uvs, 2));
 }
 
 function disposeViewer() {
@@ -232,14 +389,190 @@ function disposeViewer() {
     materials.filter(Boolean).forEach((material) => material.dispose?.());
   });
   activeViewer.envRT?.dispose?.();
-  activeViewer.fabricBump?.dispose?.();
+  if (activeViewer.materialSets) {
+    Object.values(activeViewer.materialSets).forEach((set) => {
+      set?.map?.dispose?.();
+      set?.normalMap?.dispose?.();
+      set?.roughnessMap?.dispose?.();
+    });
+  }
   activeViewer.renderer?.dispose();
   activeViewer = null;
 }
 
-function styleGarment(group, source = activeDesignSource()) {
+function createRoundedRectShape(width, height, radius) {
+  const hw = width / 2;
+  const hh = height / 2;
+  const r = Math.min(radius, hw, hh);
+  const shape = new THREE.Shape();
+  shape.moveTo(-hw + r, -hh);
+  shape.lineTo(hw - r, -hh);
+  shape.quadraticCurveTo(hw, -hh, hw, -hh + r);
+  shape.lineTo(hw, hh - r);
+  shape.quadraticCurveTo(hw, hh, hw - r, hh);
+  shape.lineTo(-hw + r, hh);
+  shape.quadraticCurveTo(-hw, hh, -hw, hh - r);
+  shape.lineTo(-hw, -hh + r);
+  shape.quadraticCurveTo(-hw, -hh, -hw + r, -hh);
+  return shape;
+}
+
+function createExtrudedFabricGeometry(shape, options) {
+  const geo = new THREE.ExtrudeGeometry(shape, options);
+  geo.deleteAttribute("uv");
+  const pos = geo.attributes.position;
+  const norm = geo.attributes.normal;
+  const uvs = new Float32Array(pos.count * 2);
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    const z = pos.getZ(i);
+    const ax = norm ? Math.abs(norm.getX(i)) : 0;
+    const ay = norm ? Math.abs(norm.getY(i)) : 0;
+    const az = norm ? Math.abs(norm.getZ(i)) : 1;
+    const ui = i * 2;
+    if (ay >= ax && ay >= az) {
+      uvs[ui] = x * UV_SCALE;
+      uvs[ui + 1] = z * UV_SCALE;
+    } else if (ax >= az) {
+      uvs[ui] = z * UV_SCALE;
+      uvs[ui + 1] = y * UV_SCALE;
+    } else {
+      uvs[ui] = x * UV_SCALE;
+      uvs[ui + 1] = y * UV_SCALE;
+    }
+  }
+  geo.setAttribute("uv", new THREE.BufferAttribute(uvs, 2));
+  return geo;
+}
+
+function makeHardwareMaterial() {
+  const mat = new THREE.MeshStandardMaterial({
+    color: new THREE.Color("#B8BFC9"),
+    metalness: 0.88,
+    roughness: 0.22,
+    envMapIntensity: 1.6,
+  });
+  mat.userData.styleRole = "hardware";
+  return mat;
+}
+
+function attachProceduralDetails(model, materialSets) {
+  if (model.getObjectByName("procedural-utility-pockets")) return;
+  const makePart = (geometry, role, name = "") => {
+    const mat = role === "hardware" ? makeHardwareMaterial() : garmentMaterial(role, materialSets);
+    const mesh = new THREE.Mesh(geometry, mat);
+    mesh.userData.styleRole = role;
+    if (name) mesh.name = name;
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    return mesh;
+  };
+
+  // Twin modular front-hip cargo pouches + waist utility buckle mounted flush on garment_primary_01
+  const pocketGroup = new THREE.Group();
+  pocketGroup.name = "procedural-utility-pockets";
+
+  const bodyShape = createRoundedRectShape(0.092, 0.112, 0.012);
+  const bodyGeo = createExtrudedFabricGeometry(bodyShape, {
+    depth: 0.036,
+    bevelEnabled: true,
+    bevelThickness: 0.006,
+    bevelSize: 0.006,
+    bevelSegments: 2,
+  });
+  const flapShape = createRoundedRectShape(0.098, 0.038, 0.008);
+  const flapGeo = createExtrudedFabricGeometry(flapShape, {
+    depth: 0.044,
+    bevelEnabled: true,
+    bevelThickness: 0.004,
+    bevelSize: 0.004,
+    bevelSegments: 2,
+  });
+  const strapGeo = createExtrudedFabricGeometry(createRoundedRectShape(0.016, 0.052, 0.002), { depth: 0.012, bevelEnabled: false });
+  const claspGeo = new THREE.BoxGeometry(0.024, 0.013, 0.008);
+  const dRingGeo = new THREE.TorusGeometry(0.014, 0.0032, 8, 20);
+
+  [-1, 1].forEach((side) => {
+    const pouch = new THREE.Group();
+    pouch.position.set(side * 0.175, 0.975, 0.226);
+    pouch.rotation.set(0.04, side * 0.34, 0);
+
+    const body = makePart(bodyGeo, "pocket_body");
+    pouch.add(body);
+
+    const flap = makePart(flapGeo, "accent");
+    flap.position.set(0, 0.042, 0.004);
+    flap.rotation.x = 0.14;
+    pouch.add(flap);
+
+    [-0.026, 0.026].forEach((sx) => {
+      const strap = makePart(strapGeo, "accent");
+      strap.position.set(sx, 0.064, -0.004);
+      pouch.add(strap);
+    });
+
+    const clasp = makePart(claspGeo, "hardware");
+    clasp.position.set(0, 0.028, 0.048);
+    pouch.add(clasp);
+
+    if (side === 1) {
+      const dRing = makePart(dRingGeo, "hardware");
+      dRing.position.set(0.024, -0.068, 0.020);
+      pouch.add(dRing);
+    }
+    pocketGroup.add(pouch);
+  });
+
+  const waistClasp = new THREE.Group();
+  waistClasp.position.set(0, 1.045, 0.276);
+  const housing = makePart(new THREE.BoxGeometry(0.068, 0.032, 0.014), "accent");
+  const cobraBar = makePart(new THREE.BoxGeometry(0.044, 0.020, 0.018), "hardware");
+  waistClasp.add(housing, cobraBar);
+  pocketGroup.add(waistClasp);
+  model.add(pocketGroup);
+
+  // Sculpted diagonal wrap-lapel placket + parallel metallic toggle clasps for Statement panel
+  const statementGroup = new THREE.Group();
+  statementGroup.name = "procedural-statement-panel";
+  statementGroup.position.set(0.006, 1.408, 0.244);
+  statementGroup.rotation.set(-0.20, 0.04, 0);
+
+  const yokeShape = new THREE.Shape();
+  yokeShape.moveTo(-0.072, 0.070);
+  yokeShape.lineTo(-0.018, 0.076);
+  yokeShape.lineTo(0.092, -0.022);
+  yokeShape.lineTo(0.068, -0.062);
+  yokeShape.lineTo(-0.052, 0.026);
+  yokeShape.closePath();
+
+  const yokeGeo = createExtrudedFabricGeometry(yokeShape, {
+    depth: 0.0055,
+    bevelEnabled: true,
+    bevelThickness: 0.0022,
+    bevelSize: 0.0025,
+    bevelSegments: 2,
+  });
+  const yoke = makePart(yokeGeo, "direction");
+  const claspGeoSlim = new THREE.BoxGeometry(0.056, 0.0045, 0.005);
+  const claspUpper = makePart(claspGeoSlim, "hardware");
+  claspUpper.position.set(0.016, 0.014, 0.009);
+  claspUpper.rotation.z = -0.66;
+  const claspLower = makePart(claspGeoSlim, "hardware");
+  claspLower.position.set(0.026, -0.004, 0.009);
+  claspLower.rotation.z = -0.66;
+  const stud = makePart(new THREE.BoxGeometry(0.008, 0.008, 0.006), "hardware");
+  stud.position.set(0.021, 0.005, 0.010);
+  stud.rotation.z = -0.66;
+  statementGroup.add(yoke, claspUpper, claspLower, stud);
+  model.add(statementGroup);
+}
+
+function styleGarment(group, source = activeDesignSource(), materialSets = activeViewer?.materialSets) {
   const palette = PALETTES[source.palette];
   const premium = source.material === "premium";
+  const setKey = premium ? "premium" : "affordable";
+  const texSet = materialSets?.[setKey] || null;
   const details = normalizeDetails(source.details);
   const hasLayered = details.includes("layered");
   const hasStatement = details.includes("statement");
@@ -256,6 +589,11 @@ function styleGarment(group, source = activeDesignSource()) {
     const sz = source.silhouette === "tailored" ? 0.95 : source.silhouette === "oversized" ? 1.06 : 1.0;
     group.scale.set(base * sx, base, base * sz);
   }
+  const pocketsGroup = group.getObjectByName("procedural-utility-pockets");
+  if (pocketsGroup) pocketsGroup.visible = hasPockets;
+  const statementGroup = group.getObjectByName("procedural-statement-panel");
+  if (statementGroup) statementGroup.visible = hasStatement;
+
   group.traverse((node) => {
     if (!node.isMesh) return;
     const name = (node.name || "").toLowerCase();
@@ -267,12 +605,16 @@ function styleGarment(group, source = activeDesignSource()) {
       node.visible = hasStatement;
     }
     const role = node.userData.styleRole || "primary";
-    if (role === "mannequin") return;
+    if (role === "mannequin" || role === "hardware") return;
     const material = Array.isArray(node.material) ? node.material[0] : node.material;
     if (!material) return;
     let color;
     if (role === "accent") {
       color = secondaryCol;
+    } else if (role === "layered_drape") {
+      color = secondaryCol.clone().lerp(primaryCol, 0.35);
+    } else if (role === "pocket_body") {
+      color = primaryCol.clone().lerp(secondaryCol, 0.45);
     } else if (role === "direction") {
       const focalBlend = hasStatement ? Math.min(0.88, directionBlend + 0.22) : directionBlend;
       color = primaryCol.clone().lerp(secondaryCol, focalBlend);
@@ -281,47 +623,70 @@ function styleGarment(group, source = activeDesignSource()) {
     } else {
       color = primaryCol;
     }
-    if (hasPockets && name.includes("garment_primary_01")) {
-      color = color.clone().offsetHSL(0, 0, -0.05);
-    }
     material.color?.copy(color);
-    material.roughness = premium ? (role.startsWith("primary") ? 0.56 : 0.50) : (role.startsWith("primary") ? 0.86 : 0.80);
-    material.metalness = premium ? (role.startsWith("primary") ? 0.04 : 0.06) : 0;
-    if ("sheen" in material) {
-      material.sheen = premium ? 0.58 : 0.24;
-      if (role === "direction" && hasStatement) {
-        material.sheen = Math.min(0.85, material.sheen + 0.16);
+
+    const mapsChanged = material.userData.appliedSet !== setKey;
+    if (texSet && mapsChanged) {
+      material.map = texSet.map;
+      material.normalMap = texSet.normalMap;
+      material.roughnessMap = texSet.roughnessMap;
+      material.userData.appliedSet = setKey;
+    }
+
+    if (premium) {
+      material.roughness = role === "accent" ? 0.78 : 0.92;
+      material.metalness = role === "accent" ? 0.08 : role === "direction" ? 0.05 : 0.03;
+      if ("sheen" in material) {
+        material.sheen = role === "layered_drape" || (role === "direction" && hasStatement) ? 1.0 : 0.94;
+        material.sheenRoughness = 0.18;
+        material.sheenColor?.copy(color).lerp(new THREE.Color("#FFFDF9"), 0.72);
       }
-      material.sheenRoughness = premium ? 0.52 : 0.84;
-      material.sheenColor?.copy(color).lerp(new THREE.Color("#FFFDF9"), 0.55);
-    }
-    if ("bumpScale" in material && material.bumpMap) {
-      material.bumpScale = premium ? 0.014 : 0.024;
-    }
-    if (hasPockets && (name.includes("garment_primary_01") || name.includes("garment_accent_03"))) {
-      material.roughness = Math.min(0.95, material.roughness + 0.09);
-      if ("bumpScale" in material && material.bumpMap) {
-        material.bumpScale *= 1.3;
+      if ("clearcoat" in material) {
+        material.clearcoat = role === "accent" ? 0.44 : 0.32;
+        material.clearcoatRoughness = 0.24;
       }
+      material.envMapIntensity = 1.45;
+      material.normalScale?.set(0.42, 0.42);
+    } else {
+      material.roughness = 1.0;
+      material.metalness = 0;
+      if ("sheen" in material) {
+        material.sheen = 0.04;
+        material.sheenRoughness = 0.98;
+        material.sheenColor?.copy(color).lerp(new THREE.Color("#D4CFC7"), 0.20);
+      }
+      if ("clearcoat" in material) {
+        material.clearcoat = 0;
+        material.clearcoatRoughness = 1.0;
+      }
+      material.envMapIntensity = 0.28;
+      material.normalScale?.set(0.68, 0.68);
     }
-    material.needsUpdate = true;
+
+    if (mapsChanged) material.needsUpdate = true;
   });
 }
 
-function garmentMaterial(role = "primary", fabricBump = null) {
+function garmentMaterial(role = "primary", materialSets = null) {
+  const defaultSet = materialSets?.premium || null;
   const material = new THREE.MeshPhysicalMaterial({
     color: "#d7d0c3",
-    roughness: 0.72,
-    metalness: 0,
-    bumpMap: fabricBump || null,
-    bumpScale: fabricBump ? 0.014 : 0,
-    sheen: 0.42,
-    sheenRoughness: 0.65,
+    map: defaultSet?.map || null,
+    normalMap: defaultSet?.normalMap || null,
+    roughnessMap: defaultSet?.roughnessMap || null,
+    normalScale: new THREE.Vector2(1.0, 1.0),
+    roughness: 0.96,
+    metalness: 0.13,
+    sheen: 0.92,
+    sheenRoughness: 0.20,
     sheenColor: new THREE.Color("#EFECE6"),
-    envMapIntensity: 0.85,
+    clearcoat: 0.36,
+    clearcoatRoughness: 0.22,
+    envMapIntensity: 1.5,
     side: THREE.DoubleSide,
   });
   material.userData.styleRole = role;
+  material.userData.appliedSet = defaultSet ? "premium" : null;
   return material;
 }
 
@@ -396,32 +761,36 @@ function resolveStyleRole(node, material) {
   if (tag.includes("mannequin")) return "mannequin";
   if (tag.includes("garment_primary_02")) return "primary_alt";
   if (tag.includes("garment_primary")) return "primary";
+  if (tag.includes("garment_accent_05")) return "layered_drape";
   if (tag.includes("garment_accent")) return "accent";
   if (tag.includes("garment_direction")) return "direction";
   return "primary";
 }
 
-function toFabricPhysicalMaterial(rawMat, role, fabricBump) {
+function toFabricPhysicalMaterial(rawMat, role, materialSets) {
+  const defaultSet = materialSets?.premium || null;
   const mat = new THREE.MeshPhysicalMaterial({
     color: rawMat?.color ? rawMat.color.clone() : new THREE.Color("#d7d0c3"),
-    map: rawMat?.map || null,
-    normalMap: rawMat?.normalMap || null,
-    roughnessMap: rawMat?.roughnessMap || null,
-    bumpMap: fabricBump || null,
-    bumpScale: fabricBump ? 0.014 : 0,
-    roughness: 0.72,
-    metalness: 0,
-    sheen: 0.42,
-    sheenRoughness: 0.65,
+    map: defaultSet?.map || rawMat?.map || null,
+    normalMap: defaultSet?.normalMap || rawMat?.normalMap || null,
+    roughnessMap: defaultSet?.roughnessMap || rawMat?.roughnessMap || null,
+    normalScale: new THREE.Vector2(1.0, 1.0),
+    roughness: 0.96,
+    metalness: 0.13,
+    sheen: 0.92,
+    sheenRoughness: 0.20,
     sheenColor: new THREE.Color("#EFECE6"),
-    envMapIntensity: 0.85,
+    clearcoat: 0.36,
+    clearcoatRoughness: 0.22,
+    envMapIntensity: 1.5,
     side: THREE.DoubleSide,
   });
   mat.userData.styleRole = role;
+  mat.userData.appliedSet = defaultSet ? "premium" : null;
   return mat;
 }
 
-function prepareGarmentModel(model, look, fabricBump = null) {
+function prepareGarmentModel(model, look, materialSets = null) {
   const { transform } = look;
   model.userData.baseScale = transform?.scale ?? 1;
   if (transform) {
@@ -437,7 +806,8 @@ function prepareGarmentModel(model, look, fabricBump = null) {
     const role = resolveStyleRole(node, rawMat);
     node.userData.styleRole = role;
     if (role !== "mannequin") {
-      node.material = toFabricPhysicalMaterial(rawMat, role, fabricBump);
+      ensureGarmentUVs(node);
+      node.material = toFabricPhysicalMaterial(rawMat, role, materialSets);
     } else if (rawMat) {
       const mat = rawMat.clone();
       const tag = `${node.name || ""} ${rawMat.name || ""}`.toLowerCase();
@@ -446,7 +816,8 @@ function prepareGarmentModel(model, look, fabricBump = null) {
       node.material = mat;
     }
   });
-  styleGarment(model);
+  attachProceduralDetails(model, materialSets);
+  styleGarment(model, activeDesignSource(), materialSets);
   model.updateMatrixWorld(true);
   return model;
 }
@@ -523,16 +894,20 @@ function frameViewerSubject(viewerRecord, { applyPose = false } = {}) {
   const frontX = dist * 0.34;
   const eyeY = targetY + 0.35;
 
+  const detailTargetY = targetY + 0.18;
+  const detailDist = Math.max(5.2, dist * 0.42);
   viewerRecord.presets = {
     front: new THREE.Vector3(frontX, eyeY, frontZ),
     side: new THREE.Vector3(dist, eyeY, 0),
     back: new THREE.Vector3(0, eyeY, -dist),
+    detail: new THREE.Vector3(detailDist * 0.24, detailTargetY + 0.22, detailDist * 0.95),
   };
   viewerRecord.targetY = targetY;
+  viewerRecord.detailTargetY = detailTargetY;
 
   if (applyPose) {
-    viewerRecord.controls.target.set(0, targetY, 0);
     const activeView = viewerRecord.activeView || "front";
+    viewerRecord.controls.target.set(0, activeView === "detail" ? detailTargetY : targetY, 0);
     viewerRecord.camera.position.copy(viewerRecord.presets[activeView] || viewerRecord.presets.front);
     viewerRecord.controls.update();
   }
@@ -548,7 +923,7 @@ async function hydrateFutureAssets(viewerRecord) {
     const garmentPromises = MODEL_ASSETS.looks.map(async (look) => {
       const loaded = await loadModelOrPlaceholder(loader, look, () => makeGarmentPlaceholder(look.id), viewerRecord);
       if (!loaded || activeViewer !== viewerRecord || loaded.temporary) return;
-      const garment = prepareGarmentModel(loaded.model, look, viewerRecord.fabricBump);
+      const garment = prepareGarmentModel(loaded.model, look, viewerRecord.materialSets);
       garment.name = `${look.id}-glb`;
       garment.visible = look.id === viewerRecord.selectedLook;
       replaceSceneObject(viewerRecord.scene, viewerRecord.garments.get(look.id), garment);
@@ -619,29 +994,30 @@ function initialise3DViewer() {
   const status = document.querySelector("[data-viewer-status]");
   try {
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color("#EAE4D9");
-    scene.fog = new THREE.Fog("#EAE4D9", 24, 46);
+    scene.background = new THREE.Color("#0A0A0A");
+    scene.fog = new THREE.Fog("#0A0A0A", 22, 44);
     const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 100);
     const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, preserveDrawingBuffer: true });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 0.94;
+    renderer.toneMappingExposure = 1.0;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     host.append(renderer.domElement);
     const envRT = createStudioEnvironment(renderer);
     scene.environment = envRT.texture;
-    const fabricBump = createFabricBumpTexture();
+    const materialSets = createMaterialTextureSets(renderer);
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true; controls.dampingFactor = 0.08; controls.enablePan = false;
-    controls.minDistance = 9.5; controls.maxDistance = 26; controls.minPolarAngle = 0.25; controls.maxPolarAngle = Math.PI * 0.495;
+    controls.minDistance = 4.0; controls.maxDistance = 26; controls.minPolarAngle = 0.25; controls.maxPolarAngle = Math.PI * 0.495;
     controls.target.set(0, 0.55, 0);
     const setActiveViewButton = (activeView) => {
       if (activeViewer) activeViewer.activeView = activeView;
       document.querySelectorAll(".viewer-views [data-viewer-action]").forEach((btn) => {
         btn.setAttribute("aria-pressed", String(btn.dataset.viewerAction === activeView));
       });
+      positionGlassLens(".viewer-views", ".viewer-tool[aria-pressed='true']", { animate: true });
     };
     const resetView = () => {
       const presets = activeViewer?.presets || VIEW_PRESETS;
@@ -654,8 +1030,8 @@ function initialise3DViewer() {
       controls.update();
     };
     resetView();
-    scene.add(new THREE.HemisphereLight("#FFFDF9", "#C8BFB0", 0.52));
-    const key = new THREE.DirectionalLight("#FFF8EE", 1.82);
+    scene.add(new THREE.HemisphereLight("#E8ECF2", "#1C1C22", 0.58));
+    const key = new THREE.DirectionalLight("#FFFBF5", 2.05);
     key.position.set(5.8, 8.6, 6.8);
     key.castShadow = true;
     key.shadow.mapSize.set(2048, 2048);
@@ -669,22 +1045,22 @@ function initialise3DViewer() {
     key.shadow.normalBias = 0.02;
     key.shadow.radius = 2.5;
     scene.add(key);
-    const fill = new THREE.DirectionalLight("#E4E8EE", 0.56);
+    const fill = new THREE.DirectionalLight("#D6E0EE", 0.72);
     fill.position.set(-6.8, 3.2, 5.4);
     scene.add(fill);
-    const rim = new THREE.DirectionalLight("#FFFDF9", 1.55);
-    rim.position.set(-5.6, 6.2, -6.4);
+    const rim = new THREE.DirectionalLight("#FFFFFF", 2.4);
+    rim.position.set(-5.4, 6.4, -6.2);
     scene.add(rim);
-    const rimBack = new THREE.DirectionalLight("#DFD6C7", 0.78);
-    rimBack.position.set(5.5, 4.0, -5.8);
+    const rimBack = new THREE.DirectionalLight("#DCE2EC", 1.55);
+    rimBack.position.set(5.6, 4.4, -5.8);
     scene.add(rimBack);
-    const floor = new THREE.Mesh(new THREE.CircleGeometry(4.5, 96), new THREE.MeshStandardMaterial({ color: "#E2DBD0", roughness: 0.96, metalness: 0 }));
+    const floor = new THREE.Mesh(new THREE.CircleGeometry(4.5, 96), new THREE.MeshStandardMaterial({ color: "#111115", roughness: 0.88, metalness: 0.06 }));
     floor.rotation.x = -Math.PI / 2; floor.position.y = -2.78; floor.receiveShadow = true; scene.add(floor);
-    const floorRing = new THREE.Mesh(new THREE.RingGeometry(3.86, 3.89, 96), new THREE.MeshBasicMaterial({ color: "#C8C0B2", transparent: true, opacity: 0.72, side: THREE.DoubleSide }));
+    const floorRing = new THREE.Mesh(new THREE.RingGeometry(3.86, 3.89, 96), new THREE.MeshBasicMaterial({ color: "#3A3A42", transparent: true, opacity: 0.65, side: THREE.DoubleSide }));
     floorRing.rotation.x = -Math.PI / 2; floorRing.position.y = -2.774; scene.add(floorRing);
-    const innerRing = new THREE.Mesh(new THREE.RingGeometry(2.38, 2.40, 72), new THREE.MeshBasicMaterial({ color: "#D4CCC0", transparent: true, opacity: 0.6, side: THREE.DoubleSide }));
+    const innerRing = new THREE.Mesh(new THREE.RingGeometry(2.38, 2.40, 72), new THREE.MeshBasicMaterial({ color: "#2C2C33", transparent: true, opacity: 0.55, side: THREE.DoubleSide }));
     innerRing.rotation.x = -Math.PI / 2; innerRing.position.y = -2.775; scene.add(innerRing);
-    const axisMaterial = new THREE.MeshBasicMaterial({ color: "#CEC6B8", transparent: true, opacity: 0.55, side: THREE.DoubleSide });
+    const axisMaterial = new THREE.MeshBasicMaterial({ color: "#2E2E36", transparent: true, opacity: 0.45, side: THREE.DoubleSide });
     [0, Math.PI / 2].forEach((angle) => {
       const tick = new THREE.Mesh(new THREE.PlaneGeometry(8.2, 0.018), axisMaterial);
       tick.rotation.x = -Math.PI / 2; tick.rotation.z = angle; tick.position.y = -2.776; scene.add(tick);
@@ -712,7 +1088,7 @@ function initialise3DViewer() {
     const resizeObserver = new ResizeObserver(() => requestAnimationFrame(resize)); resizeObserver.observe(host);
     host.setAttribute("data-mannequin-source", "temporary-placeholder");
     const viewport = host.closest(".viewer-viewport");
-    activeViewer = { scene, camera, renderer, controls, envRT, fabricBump, resizeObserver, resize, frameId: null, host, viewport, mannequin, temporaryMannequin: true, garments, temporaryLooks, selectedLook: state.selectedLook, presets: { ...VIEW_PRESETS }, targetY: 0.55, activeView: "front", userInteracted: false };
+    activeViewer = { scene, camera, renderer, controls, envRT, materialSets, resizeObserver, resize, frameId: null, host, viewport, mannequin, temporaryMannequin: true, garments, temporaryLooks, selectedLook: state.selectedLook, presets: { ...VIEW_PRESETS }, targetY: 0.55, detailTargetY: 0.73, activeView: "front", userInteracted: false };
     controls.addEventListener("start", () => { if (activeViewer) activeViewer.userInteracted = true; });
     resize();
     renderFrame();
@@ -724,9 +1100,9 @@ function initialise3DViewer() {
       if (action === "zoom-in") { camera.position.lerp(controls.target, 0.16); controls.update(); }
       if (action === "zoom-out") { camera.position.sub(controls.target).multiplyScalar(1.18).add(controls.target); controls.update(); }
       if (action === "reset") { if (activeViewer) activeViewer.userInteracted = false; resetView(); status.textContent = "Front view restored"; }
-      if (["front", "side", "back"].includes(action)) {
+      if (["front", "side", "back", "detail"].includes(action)) {
         const presets = activeViewer?.presets || VIEW_PRESETS;
-        const targetY = activeViewer?.targetY ?? 0.55;
+        const targetY = action === "detail" ? (activeViewer?.detailTargetY ?? 0.73) : (activeViewer?.targetY ?? 0.55);
         controls.target.set(0, targetY, 0);
         camera.position.copy(presets[action]);
         controls.autoRotate = false;
@@ -789,8 +1165,14 @@ function segmentedBudgetBar(source = state) {
 }
 
 const briefMaterialNotes = {
-  premium: "Crisp drape · tighter budget",
-  affordable: "Flexible budget · everyday wear",
+  premium: "Satin twill · crisp sheen",
+  affordable: "Matte canvas · dry weave",
+};
+
+const detailStructureNotes = {
+  layered: "Asymmetric back drape cape",
+  statement: "Sculpted headpiece + chest yoke",
+  pockets: "Twin 3D hip pouches + hardware",
 };
 
 function briefView() {
@@ -818,7 +1200,7 @@ function briefView() {
         <fieldset class="ctrl-group">
           <legend><span>Starting material</span><em>Budget trade-off</em></legend>
           <div class="material-cards">${Object.entries(MATERIALS).map(([key, item]) => `<button type="button" class="mat-btn ${state.material === key ? "is-selected" : ""}" data-action="choose" data-field="material" data-value="${key}" aria-pressed="${state.material === key}">
-            <div class="mat-btn-head"><strong>${escapeHTML(item.label)}</strong><span>+${item.cost}u</span></div>
+            <div class="mat-btn-head"><span class="mat-btn-title"><i class="mat-swatch is-${key}" aria-hidden="true"></i><strong>${escapeHTML(item.label)}</strong></span><span>+${item.cost}u</span></div>
             <div class="mat-btn-meta"><span>${escapeHTML(briefMaterialNotes[key])}</span></div>
           </button>`).join("")}</div>
         </fieldset>
@@ -866,7 +1248,7 @@ function controls(evaluation) {
     <fieldset class="ctrl-group">
       <legend><span>Material</span><em>Highest budget impact</em></legend>
       <div class="material-cards">${Object.entries(MATERIALS).map(([key, item]) => `<button type="button" class="mat-btn ${state.material === key ? "is-selected" : ""}" data-action="choose" data-field="material" data-value="${key}" aria-pressed="${state.material === key}">
-        <div class="mat-btn-head"><strong>${escapeHTML(item.label)}</strong><span>+${item.cost}u</span></div>
+        <div class="mat-btn-head"><span class="mat-btn-title"><i class="mat-swatch is-${key}" aria-hidden="true"></i><strong>${escapeHTML(item.label)}</strong></span><span>+${item.cost}u</span></div>
         <div class="mat-btn-meta"><span>${escapeHTML(briefMaterialNotes[key])}</span></div>
       </button>`).join("")}</div>
     </fieldset>
@@ -876,7 +1258,7 @@ function controls(evaluation) {
         const active = state.details.includes(key);
         return `<button type="button" class="detail-row ${active ? "is-selected" : ""}" data-action="detail" data-value="${key}" aria-pressed="${active}">
           <span class="detail-check" aria-hidden="true">${active ? checkIcon : ""}</span>
-          <span class="detail-name">${escapeHTML(item.label)}</span>
+          <span class="detail-copy"><span class="detail-name">${escapeHTML(item.label)}</span><small class="detail-sub">${escapeHTML(detailStructureNotes[key])}</small></span>
           <em class="detail-cost">+${item.cost}u</em>
         </button>`;
       }).join("")}</div>
@@ -931,7 +1313,7 @@ function stageHudMarkup() {
   return `<div class="viewer-renderer-label" data-viewer-asset-label>${escapeHTML(activeLook.label)}</div>
     <div class="stage-spec-tag" data-stage-spec>
       <strong>${escapeHTML(DIRECTIONS[source.direction].label)}</strong>
-      <span>${escapeHTML(SILHOUETTES[source.silhouette].label)} · ${escapeHTML(PALETTES[source.palette].label)}</span>
+      <span>${escapeHTML(MATERIALS[source.material].label)} · ${escapeHTML(SILHOUETTES[source.silhouette].label)} · ${escapeHTML(PALETTES[source.palette].label)}</span>
     </div>
     ${showToggle ? `<div class="stage-preview-toggle" role="group" aria-label="3D preview source">
       <button type="button" class="stage-toggle-btn ${reviewPreviewMode === "submitted" ? "is-selected" : ""}" data-ui="preview-submitted" aria-pressed="${reviewPreviewMode === "submitted"}">Submitted look</button>
@@ -955,6 +1337,7 @@ function viewer({ plate = false } = {}) {
         <button type="button" class="viewer-tool" data-viewer-action="front" aria-pressed="true">Front</button>
         <button type="button" class="viewer-tool" data-viewer-action="side" aria-pressed="false">Side</button>
         <button type="button" class="viewer-tool" data-viewer-action="back" aria-pressed="false">Back</button>
+        <button type="button" class="viewer-tool" data-viewer-action="detail" aria-pressed="false">Detail</button>
       </div>
       <div class="viewer-status" data-viewer-status aria-live="polite">Drag to orbit. Scroll or pinch to zoom.</div>
       <div class="viewer-svg-fallback" data-svg-fallback hidden><div class="viewer-renderer-label">3D stage unavailable</div><p class="viewer-fallback-note">${escapeHTML(DIRECTIONS[activeDesignSource().direction].label)} · WebGL preview unavailable in this browser</p></div>
@@ -1144,9 +1527,62 @@ function shell() {
       <div class="topbar-right">
         <button type="button" class="button reset" data-action="reset">Restart</button>
       </div>
+      <i class="rail-rivet is-left" aria-hidden="true"></i>
+      <i class="rail-rivet is-right" aria-hidden="true"></i>
     </header>
     <main class="main-content">${workbench()}</main>
   </div>`;
+}
+
+const reducedMotionQuery = window.matchMedia?.("(prefers-reduced-motion: reduce)");
+const lensCache = new Map();
+
+function positionGlassLens(containerSelector, activeSelector, { animate = true } = {}) {
+  const container = document.querySelector(containerSelector);
+  if (!container) return;
+  const active = container.querySelector(activeSelector);
+  let thumb = container.querySelector(".glass-lens-track-thumb");
+  if (!active) {
+    thumb?.remove();
+    container.classList.remove("has-glass-lens");
+    return;
+  }
+  const x = active.offsetLeft;
+  const y = active.offsetTop;
+  const w = active.offsetWidth;
+  const h = active.offsetHeight;
+  if (!w || !h) return;
+  if (!thumb) {
+    thumb = document.createElement("span");
+    thumb.className = "glass-lens-track-thumb";
+    thumb.setAttribute("aria-hidden", "true");
+    container.prepend(thumb);
+  }
+  container.classList.add("has-glass-lens");
+  const prev = lensCache.get(containerSelector);
+  const changed = prev && (prev.x !== x || prev.y !== y || prev.w !== w);
+  if (animate && changed && !reducedMotionQuery?.matches) {
+    thumb.style.transition = "none";
+    thumb.style.width = `${prev.w}px`;
+    thumb.style.height = `${prev.h}px`;
+    thumb.style.transform = `translate3d(${prev.x}px, ${prev.y}px, 0)`;
+    void thumb.offsetWidth;
+    thumb.style.transition = "";
+    thumb.dataset.gliding = "true";
+    thumb.style.width = `${w}px`;
+    thumb.style.height = `${h}px`;
+    thumb.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+    clearTimeout(thumb._glideTimer);
+    thumb._glideTimer = setTimeout(() => delete thumb.dataset.gliding, 280);
+  } else {
+    thumb.style.transition = "none";
+    thumb.style.width = `${w}px`;
+    thumb.style.height = `${h}px`;
+    thumb.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+    void thumb.offsetWidth;
+    thumb.style.transition = "";
+  }
+  lensCache.set(containerSelector, { x, y, w, h });
 }
 
 function render() {
@@ -1156,6 +1592,10 @@ function render() {
   if (reusableViewport) reusableViewport.remove();
   else if (activeViewer) disposeViewer();
   app.innerHTML = shell();
+  requestAnimationFrame(() => {
+    positionGlassLens(".topbar nav", ".nav-link.is-current", { animate: true });
+    positionGlassLens(".viewer-views", ".viewer-tool[aria-pressed='true']", { animate: false });
+  });
   if (!showViewer) return;
   const replacement = app.querySelector(".viewer-viewport");
   if (reusableViewport && replacement) {
@@ -1190,7 +1630,7 @@ function captureViewerSnapshot() {
     offscreen.height = h;
     const ctx = offscreen.getContext("2d");
     if (!ctx) return "";
-    ctx.fillStyle = "#EAE4D9";
+    ctx.fillStyle = "#0A0A0A";
     ctx.fillRect(0, 0, w, h);
     const srcRatio = canvas.width / canvas.height;
     const dstRatio = w / h;
@@ -1305,7 +1745,9 @@ document.addEventListener("click", (event) => {
   if (action === "reset") reset();
   requestAnimationFrame(() => {
     if (["brief", "enter-studio", "studio", "review", "reflect", "reopen-reflect", "complete"].includes(action)) {
-      document.querySelector(".main-content")?.scrollIntoView({ block: "start" });
+      window.scrollTo({ top: 0, behavior: "instant" });
+      document.querySelector(".journal-shell")?.scrollTo({ top: 0, behavior: "instant" });
+      document.querySelector(".studio-tools")?.scrollTo({ top: 0, behavior: "instant" });
     }
     if (focused) document.querySelector(`[data-field="${field}"][data-value="${focused}"]`)?.focus() || document.querySelector(`[data-action="detail"][data-value="${focused}"]`)?.focus();
   });
@@ -1321,4 +1763,17 @@ document.addEventListener("input", (event) => {
 window.addEventListener("keydown", (event) => {
   if ((event.ctrlKey || event.metaKey) && event.key === "Enter" && state.activePanel === "studio") submit();
 });
+window.addEventListener("resize", () => {
+  positionGlassLens(".topbar nav", ".nav-link.is-current", { animate: false });
+  positionGlassLens(".viewer-views", ".viewer-tool[aria-pressed='true']", { animate: false });
+});
+document.addEventListener("pointermove", (event) => {
+  if (event.pointerType !== "mouse" || reducedMotionQuery?.matches) return;
+  const target = event.target.closest(".button.primary, .button.quiet, .viewer-views, .viewer-stage-actions, .reflect-summary-strip");
+  if (!target) return;
+  const rect = target.getBoundingClientRect();
+  if (!rect.width || !rect.height) return;
+  target.style.setProperty("--gx", `${(((event.clientX - rect.left) / rect.width) * 100).toFixed(1)}%`);
+  target.style.setProperty("--gy", `${(((event.clientY - rect.top) / rect.height) * 100).toFixed(1)}%`);
+}, { passive: true });
 render();
