@@ -1,14 +1,17 @@
 <!doctype html>
 <html lang="en">
   <head>
+    <style>html,body,#app{background:#000;color-scheme:dark}</style>
     <meta charset="UTF-8" />
+    <base href="./">
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="dark" />
-    <meta name="theme-color" content="#0A0A0A" />
+    <meta name="theme-color" content="#000000" />
+    <link rel="preload" as="image" href="./assets/stone.webp" />
     <link rel="icon" href="data:," />
     <meta
       name="description"
-      content="Dream Creator — a fictional fashion designer task rehearsal with transparent prototype simulation rules."
+      content="Build a layered look in a 3D fashion studio. Select fabrics, colours, fit and details, keep the design within 100 units, and review a simulated critique."
     />
     <title>Dream Creator — Fashion Designer Rehearsal</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -17,7 +20,7 @@
       rel="stylesheet"
       href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500&family=Geist:wght@400;500;600;700&display=swap"
     />
-    <link rel="stylesheet" href="./styles.css?v=17" />
+    <link rel="stylesheet" href="./styles.css" />
     <script type="importmap">
       {
         "imports": {
@@ -27,8 +30,88 @@
     </script>
   </head>
   <body>
-    <div id="app"></div>
-    <noscript>This prototype requires JavaScript to run.</noscript>
-    <script type="module" src="./app.js?v=17"></script>
+    <div id="feedback" class="sr" aria-live="polite" aria-atomic="true"></div><div id="app"><div class="app-shell">
+    <header class="topbar">
+      <div class="topbar-left">
+        <button type="button" class="brand" data-action="brief">Dream Creator</button>
+      </div>
+      <nav aria-label="Rehearsal stages">
+        <button type="button" class="nav-link is-current" data-action="brief"><span>01</span> Brief</button>
+        <button type="button" class="nav-link " data-action="studio"><span>02</span> Studio</button>
+        <button type="button" class="nav-link " data-action="review" disabled title="Submit a concept within budget to open review"><span>03</span> Review</button>
+        <button type="button" class="nav-link " data-action="reflect" disabled aria-describedby="reflection-gate-message" title="Bring cost within budget and submit a concept first"><span>04</span> Reflect</button>
+      </nav>
+      <div class="topbar-right">
+        <button type="button" class="button reset" data-action="reset">Restart</button>
+      </div>
+      <i class="rail-rivet is-left" aria-hidden="true"></i>
+      <i class="rail-rivet is-right" aria-hidden="true"></i>
+    </header>
+    <main class="main-content" tabindex="-1"><section class="brief-stage" aria-label="Project brief and initial setup">
+    <aside class="lookbook" data-tone="stone" aria-label="Look 01 colour study">
+    <div class="look-stage">
+      <div class="paper-model">
+    <div class="folio" aria-hidden="true">01</div>
+    <img alt="Look 01 in Stone / Ink — colour reference" src="./assets/stone.webp" fetchpriority="high">
+  </div>
+      <button type="button" class="inspect-look" data-action="view-3d" aria-pressed="false">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M12 2 3 7v10l9 5 9-5V7zM3 7l9 5 9-5M12 12v10"/></svg>
+        View in 3D
+      </button>
+      <div class="edition">LOOK 01</div>
+    </div>
+    <div class="paper-colours">
+      <span><small>Colour study</small><b>Stone / Ink</b></span>
+      <div class="colour-row" role="group" aria-label="Choose a colour">
+      <button type="button" data-action="choose" data-field="palette" data-value="stone" aria-label="Stone / Ink" title="Stone / Ink" aria-pressed="true"><i style="--front:#d7d0c3;--back:#2d2c29"></i></button><button type="button" data-action="choose" data-field="palette" data-value="rust" aria-label="Rust / Cream" title="Rust / Cream" aria-pressed="false"><i style="--front:#bd6031;--back:#e7ded0"></i></button><button type="button" data-action="choose" data-field="palette" data-value="moss" aria-label="Moss / Charcoal" title="Moss / Charcoal" aria-pressed="false"><i style="--front:#8e917a;--back:#292a27"></i></button>
+      </div>
+    </div>
+  </aside>
+    <div class="brief-copy">
+      <p class="eyebrow">The design brief</p>
+      <h1>Neo-traditional<br><em>capsule</em></h1>
+      <p class="brief-lead">Create a layered silhouette for an editorial shoot. Give the wearer room to move and stay within 100 units.</p>
+      <details class="project-notes"><summary>View full brief</summary>
+        <dl class="brief-facts">
+          <div><dt>Target user</dt><dd>Editorial stylists and costume designers balancing sculptural East Asian silhouettes with everyday movement</dd></div>
+          <div><dt>Design need</dt><dd>Shape one cohesive layered concept look under a hard 100-unit prototype budget</dd></div>
+          <div><dt>Budget</dt><dd>Stay within 100 units to submit for review.</dd></div>
+          <div><dt>Simulation</dt><dd>Costs and scores follow fictional design rules.</dd></div>
+        </dl>
+      </details>
+      <div class="brief-setup">
+        <fieldset class="ctrl-group">
+          <legend><span>Direction</span><em>Choose one</em></legend>
+          <div class="dir-cards"><button type="button" class="dir-btn is-selected" data-action="choose" data-field="direction" data-value="minimal" aria-pressed="true">
+            <i class="dir-dot" style="--sw:#d8d0c4" aria-hidden="true"></i>
+            <span><b>Quiet Structure</b><small>Clean drape, restrained layers and a measured silhouette</small></span>
+          </button><button type="button" class="dir-btn " data-action="choose" data-field="direction" data-value="expressive" aria-pressed="false">
+            <i class="dir-dot" style="--sw:#c86a32" aria-hidden="true"></i>
+            <span><b>Expressive Contrast</b><small>Bold shoulder volume, tonal contrast and a clear focal point</small></span>
+          </button><button type="button" class="dir-btn " data-action="choose" data-field="direction" data-value="utility" aria-pressed="false">
+            <i class="dir-dot" style="--sw:#a6a28e" aria-hidden="true"></i>
+            <span><b>Everyday Utility</b><small>Practical layering, fluid movement and modular details</small></span>
+          </button></div>
+        </fieldset>
+        <fieldset class="ctrl-group">
+          <legend><span>Fabric</span><em>Cost per fabric</em></legend>
+          <div class="material-cards"><button type="button" class="mat-btn is-selected" data-action="choose" data-field="material" data-value="premium" aria-pressed="true">
+            <div class="mat-btn-head"><span class="mat-btn-title"><i class="mat-swatch is-premium" aria-hidden="true"></i><strong>Premium woven</strong></span><span>+34u</span></div>
+            <div class="mat-btn-meta"><span>Satin twill · crisp sheen</span></div>
+          </button><button type="button" class="mat-btn " data-action="choose" data-field="material" data-value="affordable" aria-pressed="false">
+            <div class="mat-btn-head"><span class="mat-btn-title"><i class="mat-swatch is-affordable" aria-hidden="true"></i><strong>Cotton blend</strong></span><span>+16u</span></div>
+            <div class="mat-btn-meta"><span>Matte canvas · dry weave</span></div>
+          </button></div>
+        </fieldset>
+      </div>
+      <footer class="brief-actions">
+        <div class="brief-feedback"><strong class="mobile-cost is-over">106 / 100u · 6u over</strong><span class="brief-save-hint">Progress saved locally</span></div>
+        <button type="button" class="button primary" data-action="enter-studio">Open studio →</button>
+      </footer>
+    </div>
+  </section></main>
+  </div></div>
+    <noscript>Enable JavaScript to edit your look, rotate the model and submit for review.</noscript>
+    <script type="module" src="./app.js"></script>
   </body>
 </html>

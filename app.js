@@ -1,7 +1,7 @@
 import * as THREE from "./vendor/three.module.js";
 import { OrbitControls } from "./vendor/examples/jsm/controls/OrbitControls.js";
 import { GLTFLoader } from "./vendor/examples/jsm/loaders/GLTFLoader.js";
-import { DETAILS, DIRECTIONS, MATERIALS, PALETTES, SILHOUETTES, describeChanges, evaluateDesign, initialState, snapshotDesign } from "./engine.mjs?v=17";
+import { DETAILS, DIRECTIONS, MATERIALS, PALETTES, SILHOUETTES, describeChanges, evaluateDesign, initialState, snapshotDesign } from "./engine.mjs";
 
 THREE.Cache.enabled = true;
 
@@ -112,6 +112,11 @@ function loadState() {
   } catch { return emptyState(); }
 }
 let state = loadState();
+// A shared preview always opens on the collection without erasing saved work.
+if (new URLSearchParams(location.search).has("preview")) {
+  state.activePanel = "brief";
+  window.history.replaceState(null, "", location.pathname + location.hash);
+}
 let toastTimer;
 let activeViewer = null;
 let reviewPreviewMode = "submitted";
@@ -130,7 +135,7 @@ function persist() {
   }
 }
 function setState(patch, renderNow = true) { state = normalize({ ...state, ...patch }); persist(); if (renderNow) render(); }
-function toast(message) { clearTimeout(toastTimer); document.querySelector(".toast")?.remove(); const element = document.createElement("div"); element.className = "toast"; element.textContent = message; document.body.append(element); toastTimer = setTimeout(() => element.remove(), 2600); }
+function toast(message) { clearTimeout(toastTimer); document.querySelector(".toast")?.remove(); const element = document.createElement("div"); element.className = "toast"; element.setAttribute("role","status"); element.textContent = message; document.body.append(element); toastTimer = setTimeout(() => element.remove(), 2600); }
 function design(source = state) { return { direction: source.direction, material: source.material, silhouette: source.silhouette, palette: source.palette, details: normalizeDetails(source.details) }; }
 function sameDesign(first, second) { return JSON.stringify(design(first)) === JSON.stringify(design(second)); }
 function latestSubmission() { return state.submissions.at(-1) || null; }
@@ -159,10 +164,10 @@ function lookPreviewFigure(source = state, { compact = false } = {}) {
   const item = design(source);
   const src = typeof source?.preview === "string" && source.preview.startsWith("data:image/")
     ? source.preview
-    : "./assets/look-01-preview.png";
+    : `./assets/${item.palette}.webp`;
   const label = `${DIRECTIONS[item.direction].label} · ${SILHOUETTES[item.silhouette].label} (${MATERIALS[item.material].label})`;
   return `<figure class="look-snapshot ${compact ? "is-compact" : ""}">
-    <img src="${escapeHTML(src)}" alt="${escapeHTML(label)} 3D preview" loading="lazy" decoding="async" />
+    <img src="${escapeHTML(src)}" alt="${src.startsWith("data:") ? escapeHTML(label) + " 3D preview" : escapeHTML(PALETTES[item.palette].label) + " colour reference"}" loading="lazy" decoding="async" />
   </figure>`;
 }
 
@@ -380,6 +385,7 @@ function ensureGarmentUVs(node) {
 
 function disposeViewer() {
   if (!activeViewer) return;
+  clearTimeout(activeViewer.loadTimeout);
   cancelAnimationFrame(activeViewer.frameId);
   activeViewer.resizeObserver?.disconnect();
   activeViewer.controls?.dispose();
@@ -850,7 +856,7 @@ function setViewerLoading(viewerRecord, loading) {
   if (!viewerRecord?.viewport) return;
   const indicator = viewerRecord.viewport.querySelector("[data-viewer-loading]");
   if (indicator) indicator.hidden = !loading;
-  viewerRecord.viewport.toggleAttribute("aria-busy", loading);
+  viewerRecord.viewport.setAttribute("aria-busy", String(loading));
   viewerRecord.host?.setAttribute("data-loading", String(loading));
 }
 
@@ -946,6 +952,7 @@ async function hydrateFutureAssets(viewerRecord) {
     await Promise.all(garmentPromises);
   } finally {
     if (activeViewer === viewerRecord) {
+      clearTimeout(viewerRecord.loadTimeout);
       setViewerLoading(viewerRecord, false);
       switchGarmentLook(viewerRecord.selectedLook, { persistSelection: false });
       frameViewerSubject(viewerRecord, { applyPose: true });
@@ -986,29 +993,55 @@ function sync3DViewer() {
   activeViewer.resize?.();
 }
 
+function showReference() {
+  viewerFailed = true;
+  disposeViewer();
+  const viewport = document.querySelector(".viewer-viewport");
+  if (!viewport) return;
+  viewport.setAttribute("aria-busy","false");
+  viewport.setAttribute("aria-label","Static garment reference");
+  viewport.classList.add("is-reference");
+  viewport.querySelector("[data-viewer-loading]").hidden = true;
+  viewport.querySelector("[data-three-viewer]").innerHTML =
+    '<img class="still-look" alt="Look 01 reference garment"><div class="still-note" role="status">Colour reference only <button type="button" data-retry-view>Retry 3D</button></div>';
+  viewport.querySelector(".viewer-webgl img").src = "./assets/" + activeDesignSource().palette + ".webp";
+  viewport.querySelector("[data-retry-view]").onclick = () => { viewerFailed = false; render(); };
+}
+
 function initialise3DViewer() {
   disposeViewer();
   const host = document.querySelector("[data-three-viewer]");
   if (!host) return;
-  const fallback = document.querySelector("[data-svg-fallback]");
+
   const status = document.querySelector("[data-viewer-status]");
   try {
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color("#0A0A0A");
-    scene.fog = new THREE.Fog("#0A0A0A", 22, 44);
+    scene.background = new THREE.Color("#000000");
+    scene.fog = new THREE.Fog("#000000", 22, 44);
     const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 100);
-    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, preserveDrawingBuffer: true });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    const canvas = document.createElement("canvas");
+    const context = canvas.getContext("webgl2", { antialias: true, alpha:false });
+    if (!context) return showReference();
+    const info = context.getExtension("WEBGL_debug_renderer_info");
+    const software = info && /swiftshader|llvmpipe|software/i.test(context.getParameter(info.UNMASKED_RENDERER_WEBGL));
+    const light = software || matchMedia("(max-width: 960px)").matches;
+    const renderer = new THREE.WebGLRenderer({ canvas, context });
+    canvas.addEventListener("webglcontextlost", event => {
+      event.preventDefault();
+      if (activeViewer?.renderer === renderer) showReference();
+    });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, software ? (innerWidth > 960 ? 0.95 : 1.15) : light ? 1.4 : 2));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.0;
-    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.enabled = !light;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     host.append(renderer.domElement);
-    const envRT = createStudioEnvironment(renderer);
-    scene.environment = envRT.texture;
+    const envRT = light ? null : createStudioEnvironment(renderer);
+    scene.environment = envRT?.texture || null;
     const materialSets = createMaterialTextureSets(renderer);
     const controls = new OrbitControls(camera, renderer.domElement);
+    if (matchMedia("(pointer: coarse)").matches) renderer.domElement.style.touchAction = "pan-y";
     controls.enableDamping = true; controls.dampingFactor = 0.08; controls.enablePan = false;
     controls.minDistance = 4.0; controls.maxDistance = 26; controls.minPolarAngle = 0.25; controls.maxPolarAngle = Math.PI * 0.495;
     controls.target.set(0, 0.55, 0);
@@ -1034,7 +1067,7 @@ function initialise3DViewer() {
     const key = new THREE.DirectionalLight("#FFFBF5", 2.05);
     key.position.set(5.8, 8.6, 6.8);
     key.castShadow = true;
-    key.shadow.mapSize.set(2048, 2048);
+    key.shadow.mapSize.set(1024, 1024);
     key.shadow.camera.near = 2;
     key.shadow.camera.far = 26;
     key.shadow.camera.left = -4.5;
@@ -1054,17 +1087,6 @@ function initialise3DViewer() {
     const rimBack = new THREE.DirectionalLight("#DCE2EC", 1.55);
     rimBack.position.set(5.6, 4.4, -5.8);
     scene.add(rimBack);
-    const floor = new THREE.Mesh(new THREE.CircleGeometry(4.5, 96), new THREE.MeshStandardMaterial({ color: "#111115", roughness: 0.88, metalness: 0.06 }));
-    floor.rotation.x = -Math.PI / 2; floor.position.y = -2.78; floor.receiveShadow = true; scene.add(floor);
-    const floorRing = new THREE.Mesh(new THREE.RingGeometry(3.86, 3.89, 96), new THREE.MeshBasicMaterial({ color: "#3A3A42", transparent: true, opacity: 0.65, side: THREE.DoubleSide }));
-    floorRing.rotation.x = -Math.PI / 2; floorRing.position.y = -2.774; scene.add(floorRing);
-    const innerRing = new THREE.Mesh(new THREE.RingGeometry(2.38, 2.40, 72), new THREE.MeshBasicMaterial({ color: "#2C2C33", transparent: true, opacity: 0.55, side: THREE.DoubleSide }));
-    innerRing.rotation.x = -Math.PI / 2; innerRing.position.y = -2.775; scene.add(innerRing);
-    const axisMaterial = new THREE.MeshBasicMaterial({ color: "#2E2E36", transparent: true, opacity: 0.45, side: THREE.DoubleSide });
-    [0, Math.PI / 2].forEach((angle) => {
-      const tick = new THREE.Mesh(new THREE.PlaneGeometry(8.2, 0.018), axisMaterial);
-      tick.rotation.x = -Math.PI / 2; tick.rotation.z = angle; tick.position.y = -2.776; scene.add(tick);
-    });
     const mannequin = makeMannequinPlaceholder(); scene.add(mannequin);
     const garments = new Map();
     const temporaryLooks = new Set();
@@ -1075,7 +1097,18 @@ function initialise3DViewer() {
       temporaryLooks.add(look.id);
       scene.add(garment);
     });
-    const renderFrame = () => { controls.update(); renderer.render(scene, camera); if (activeViewer) activeViewer.frameId = requestAnimationFrame(renderFrame); };
+    // Damping requests another frame only while the camera is moving.
+    const renderFrame = () => {
+      if (activeViewer?.renderer !== renderer || activeViewer.frameId != null || document.hidden) return;
+      activeViewer.frameId = requestAnimationFrame(() => {
+        if (activeViewer?.renderer !== renderer) return;
+        activeViewer.frameId = null;
+        controls.update();
+        renderer.render(scene, camera);
+        if (controls.autoRotate) renderFrame();
+      });
+    };
+    controls.addEventListener("change",renderFrame);
     const resize = () => {
       const { width, height } = host.getBoundingClientRect();
       if (!width || !height) return;
@@ -1089,14 +1122,23 @@ function initialise3DViewer() {
     host.setAttribute("data-mannequin-source", "temporary-placeholder");
     const viewport = host.closest(".viewer-viewport");
     activeViewer = { scene, camera, renderer, controls, envRT, materialSets, resizeObserver, resize, frameId: null, host, viewport, mannequin, temporaryMannequin: true, garments, temporaryLooks, selectedLook: state.selectedLook, presets: { ...VIEW_PRESETS }, targetY: 0.55, detailTargetY: 0.73, activeView: "front", userInteracted: false };
-    controls.addEventListener("start", () => { if (activeViewer) activeViewer.userInteracted = true; });
+    controls.addEventListener("start", () => { if (activeViewer) activeViewer.userInteracted = true;
+      controls.autoRotate = false;
+      document.querySelector("[data-viewer-action='orbit']")?.setAttribute("aria-pressed","false"); });
+    activeViewer.redraw = renderFrame;
     resize();
     renderFrame();
     switchGarmentLook(state.selectedLook, { persistSelection: false });
-    hydrateFutureAssets(activeViewer);
+    const record = activeViewer;
+    record.loadTimeout = setTimeout(() => {
+      if (activeViewer === record && record.temporaryLooks.size) showReference();
+    }, 18000);
+    hydrateFutureAssets(record).then(() => {
+      if (activeViewer === record && record.temporaryLooks.has(record.selectedLook)) showReference();
+    }).catch(() => { if (activeViewer === record) showReference(); });
     document.querySelectorAll("[data-viewer-action]").forEach((button) => button.addEventListener("click", () => {
       const action = button.dataset.viewerAction;
-      if (action === "orbit") { controls.autoRotate = !controls.autoRotate; button.setAttribute("aria-pressed", String(controls.autoRotate)); status.textContent = controls.autoRotate ? "Auto orbit on. Drag to take control." : "Drag to orbit. Scroll or pinch to zoom."; }
+      if (action === "orbit") { controls.autoRotate = !controls.autoRotate; renderFrame(); button.setAttribute("aria-pressed", String(controls.autoRotate)); status.textContent = controls.autoRotate ? "Auto orbit on. Drag to take control." : "Drag to orbit. Scroll or pinch to zoom."; }
       if (action === "zoom-in") { camera.position.lerp(controls.target, 0.16); controls.update(); }
       if (action === "zoom-out") { camera.position.sub(controls.target).multiplyScalar(1.18).add(controls.target); controls.update(); }
       if (action === "reset") { if (activeViewer) activeViewer.userInteracted = false; resetView(); status.textContent = "Front view restored"; }
@@ -1113,9 +1155,8 @@ function initialise3DViewer() {
       }
     }));
   } catch (error) {
-    console.warn("Three.js viewer unavailable; showing SVG fallback.", error);
-    host?.remove(); fallback.hidden = false; document.querySelector(".viewer-viewport")?.classList.add("is-svg-fallback");
-    status.textContent = "3D viewer unavailable. Showing SVG fallback.";
+    console.warn("3D unavailable. Showing reference.", error);
+    showReference();
   }
 }
 function chips(collection, field) { return Object.entries(collection).map(([key, item]) => `<button type="button" class="chip ${state[field] === key ? "is-selected" : ""}" data-action="choose" data-field="${field}" data-value="${key}" aria-pressed="${state[field] === key}">${escapeHTML(item.label)}</button>`).join(""); }
@@ -1175,30 +1216,63 @@ const detailStructureNotes = {
   pockets: "Twin 3D hip pouches + hardware",
 };
 
+let liveBrief = false;
+let lastEdit = null;
+let toolIndex = 4;
+let viewerFailed = false;
+
+function referencePlate() {
+  return `<div class="paper-model">
+    <div class="folio" aria-hidden="true">01</div>
+    <img alt="Look 01 in ${escapeHTML(PALETTES[state.palette].label)} — colour reference" src="./assets/${state.palette}.webp" fetchpriority="high">
+  </div>`;
+}
+function displayLook() {
+  return `<aside class="lookbook" data-tone="${state.palette}" aria-label="Look 01 colour study">
+    <div class="look-stage">
+      ${liveBrief ? viewer({plate:true}) : referencePlate()}
+      <button type="button" class="inspect-look" data-action="view-3d" aria-pressed="${liveBrief}">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M12 2 3 7v10l9 5 9-5V7zM3 7l9 5 9-5M12 12v10"/></svg>
+        ${liveBrief ? "Show reference" : "View in 3D"}
+      </button>
+      <div class="edition">${liveBrief ? "LIVE DESIGN" : "LOOK 01"}</div>
+    </div>
+    <div class="paper-colours">
+      <span><small>Colour study</small><b>${escapeHTML(PALETTES[state.palette].label)}</b></span>
+      <div class="colour-row" role="group" aria-label="Choose a colour">
+      ${Object.entries(PALETTES).map(([key,p])=>`<button type="button" data-action="choose" data-field="palette" data-value="${key}" aria-label="${escapeHTML(p.label)}" title="${escapeHTML(p.label)}" aria-pressed="${key===state.palette}"><i style="--front:${p.primary};--back:${p.secondary}"></i></button>`).join("")}
+      </div>
+    </div>
+  </aside>`;
+}
+
 function briefView() {
   const evaluation = evaluateDesign(state);
   const over = evaluation.remaining < 0;
   return `<section class="brief-stage" aria-label="Project brief and initial setup">
+    ${displayLook()}
     <div class="brief-copy">
-      <p class="eyebrow">Project brief</p>
-      <h1>Neo-traditional concept capsule</h1>
-      <p class="brief-lead">Shape one layered neo-traditional silhouette balancing structural drape, modular details, and a hard 100-unit prototype budget.</p>
-      <dl class="brief-facts">
-        <div><dt>Target user</dt><dd>${escapeHTML(brief.audience)}</dd></div>
-        <div><dt>Design need</dt><dd>${escapeHTML(brief.need)}</dd></div>
-        <div><dt>Budget ceiling</dt><dd>100 prototype units (hard gate)</dd></div>
-        <div><dt>Rule scope</dt><dd>Deterministic simulation rules, not industry pricing</dd></div>
-      </dl>
+      <p class="eyebrow">The design brief</p>
+      <h1>Neo-traditional<br><em>capsule</em></h1>
+      <p class="brief-lead">Create a layered silhouette for an editorial shoot. Give the wearer room to move and stay within 100 units.</p>
+      <details class="project-notes"><summary>View full brief</summary>
+        <dl class="brief-facts">
+          <div><dt>Target user</dt><dd>${escapeHTML(brief.audience)}</dd></div>
+          <div><dt>Design need</dt><dd>${escapeHTML(brief.need)}</dd></div>
+          <div><dt>Budget</dt><dd>Stay within 100 units to submit for review.</dd></div>
+          <div><dt>Simulation</dt><dd>Costs and scores follow fictional design rules.</dd></div>
+        </dl>
+      </details>
       <div class="brief-setup">
         <fieldset class="ctrl-group">
-          <legend><span>Starting direction</span><em>Visual stance</em></legend>
+          <legend><span>Direction</span><em>Choose one</em></legend>
           <div class="dir-cards">${Object.entries(DIRECTIONS).map(([key, item]) => `<button type="button" class="dir-btn ${state.direction === key ? "is-selected" : ""}" data-action="choose" data-field="direction" data-value="${key}" aria-pressed="${state.direction === key}">
             <i class="dir-dot" style="--sw:${item.color}" aria-hidden="true"></i>
             <span><b>${escapeHTML(item.label)}</b><small>${escapeHTML(item.description)}</small></span>
           </button>`).join("")}</div>
         </fieldset>
         <fieldset class="ctrl-group">
-          <legend><span>Starting material</span><em>Budget trade-off</em></legend>
+          <legend><span>Fabric</span><em>Cost per fabric</em></legend>
           <div class="material-cards">${Object.entries(MATERIALS).map(([key, item]) => `<button type="button" class="mat-btn ${state.material === key ? "is-selected" : ""}" data-action="choose" data-field="material" data-value="${key}" aria-pressed="${state.material === key}">
             <div class="mat-btn-head"><span class="mat-btn-title"><i class="mat-swatch is-${key}" aria-hidden="true"></i><strong>${escapeHTML(item.label)}</strong></span><span>+${item.cost}u</span></div>
             <div class="mat-btn-meta"><span>${escapeHTML(briefMaterialNotes[key])}</span></div>
@@ -1206,27 +1280,25 @@ function briefView() {
         </fieldset>
       </div>
       <footer class="brief-actions">
-        <span class="brief-save-hint">${state.saveUnavailable ? "Local storage unavailable" : "Progress stays in this browser"}</span>
-        <button type="button" class="button primary" data-action="enter-studio">${state.acceptedBrief ? "Return to 3D studio →" : "Enter 3D studio →"}</button>
+        <div class="brief-feedback"><strong class="mobile-cost ${over ? "is-over" : ""}">${evaluation.cost} / 100u · ${over ? Math.abs(evaluation.remaining) + "u over" : evaluation.remaining + "u left"}</strong><span class="brief-save-hint">${state.saveUnavailable ? "Local storage unavailable" : "Progress saved locally"}</span></div>
+        <button type="button" class="button primary" data-action="enter-studio">${state.acceptedBrief ? "Return to 3D studio →" : "Open studio →"}</button>
       </footer>
     </div>
-    <aside class="brief-plate" aria-label="Live concept specification plate">
-      <div class="plate-head"><span>Spec sheet · Look 01</span><span>${escapeHTML(DIRECTIONS[state.direction].label)}</span></div>
-      <div class="plate-figure">
-        <div class="plate-index" aria-hidden="true">01</div>
-        <div class="plate-crosshair" aria-hidden="true"></div>
-        ${viewer({ plate: true })}
-      </div>
-      <div class="plate-metrics">
-        <div class="plate-budget-row ${over ? "is-pressure" : ""}">
-          <span>Starting cost</span>
-          <strong>${evaluation.cost}<small>/100u</small></strong>
-        </div>
-        ${segmentedBudgetBar(state)}
-        <p class="plate-status ${over ? "is-danger-text" : ""}">${over ? `Starts ${Math.abs(evaluation.remaining)}u over budget — resolve this constraint in the 3D studio` : `${evaluation.remaining}u headroom available for studio details`}</p>
-      </div>
-    </aside>
   </section>`;
+}
+
+function budgetOptions(evaluation) {
+  const options = [];
+  if (state.material === "premium") options.push(["material", "affordable", "Use cotton", MATERIALS.premium.cost - MATERIALS.affordable.cost]);
+  for (const key of state.details) {
+    const label = {layered:"cape", statement:"panel", pockets:"pockets"}[key];
+    options.push(["detail", key, "Remove " + label, DETAILS[key].cost]);
+  }
+  if (state.silhouette !== "relaxed") options.push(["silhouette", "relaxed", "Relax fit", SILHOUETTES[state.silhouette].cost - SILHOUETTES.relaxed.cost]);
+  const cuts = evaluation.canSubmit ? [] : options.sort((a,b)=>b[3]-a[3]).slice(0,2);
+  if (!lastEdit && !cuts.length) return "";
+  return `<div class="cost-options">${cuts.map(([field,key,label,saving])=>`<button type="button" data-action="${field === 'detail' ? 'detail' : 'choose'}" data-field="${field}" data-value="${key}">${label} −${saving}u</button>`).join("")}
+     ${lastEdit ? '<button type="button" data-action="undo-edit">Undo</button>' : ""}</div>`;
 }
 
 function dockBudgetHeader(evaluation) {
@@ -1238,15 +1310,19 @@ function dockBudgetHeader(evaluation) {
       <span class="telemetry-pill">${remainingLabel}</span>
     </div>
     ${segmentedBudgetBar(state)}
-    <p class="gate-hint ${over ? "is-pressure" : ""}">${escapeHTML(budgetResolutionHint(evaluation))}</p>
+    <p class="gate-hint ${over ? "is-pressure" : ""}">${over ? "Choose a change to reduce the cost." : escapeHTML(budgetResolutionHint(evaluation))}</p>
+    ${budgetOptions(evaluation)}
   </section>`;
 }
 
 function controls(evaluation) {
   const signal = signals(evaluation);
   return `<section class="controls-panel" aria-label="Garment design controls">
+    <div class="tool-switch" aria-label="Edit garment" role="group">
+      ${[[4,"Colour"],[0,"Fabric"],[2,"Fit"],[1,"Details"],[3,"Style"]].map(([i,name])=>`<button type="button" aria-pressed="${i===toolIndex}" data-tool-index="${i}">${name}</button>`).join("")}
+    </div>
     <fieldset class="ctrl-group">
-      <legend><span>Material</span><em>Highest budget impact</em></legend>
+      <legend><span>Fabric</span><em>Choose one</em></legend>
       <div class="material-cards">${Object.entries(MATERIALS).map(([key, item]) => `<button type="button" class="mat-btn ${state.material === key ? "is-selected" : ""}" data-action="choose" data-field="material" data-value="${key}" aria-pressed="${state.material === key}">
         <div class="mat-btn-head"><span class="mat-btn-title"><i class="mat-swatch is-${key}" aria-hidden="true"></i><strong>${escapeHTML(item.label)}</strong></span><span>+${item.cost}u</span></div>
         <div class="mat-btn-meta"><span>${escapeHTML(briefMaterialNotes[key])}</span></div>
@@ -1268,7 +1344,7 @@ function controls(evaluation) {
       <div class="cost-row">${Object.entries(SILHOUETTES).map(([key, item]) => `<button type="button" class="cost-chip ${state.silhouette === key ? "is-selected" : ""}" data-action="choose" data-field="silhouette" data-value="${key}" aria-pressed="${state.silhouette === key}"><span>${escapeHTML(item.label)}</span><em>+${item.cost}u</em></button>`).join("")}</div>
     </fieldset>
     <fieldset class="ctrl-group">
-      <legend><span>Direction</span><em>Visual stance</em></legend>
+      <legend><span>Direction</span><em>Choose one</em></legend>
       <div class="dir-cards">${Object.entries(DIRECTIONS).map(([key, item]) => `<button type="button" class="dir-btn ${state.direction === key ? "is-selected" : ""}" data-action="choose" data-field="direction" data-value="${key}" aria-pressed="${state.direction === key}">
         <i class="dir-dot" style="--sw:${item.color}" aria-hidden="true"></i>
         <span><b>${escapeHTML(item.label)}</b></span>
@@ -1328,7 +1404,7 @@ function viewer({ plate = false } = {}) {
     <div class="viewer-renderer" data-renderer="threejs-fashion-studio">
       <div class="stage-hud-left" data-stage-hud>${stageHudMarkup()}</div>
       <div class="viewer-webgl" data-three-viewer data-loading="true"></div>
-      <div class="viewer-loading" data-viewer-loading role="status"><span aria-hidden="true"></span><p>Loading fitting assets</p></div>
+      <div class="viewer-loading" data-viewer-loading role="status"><img class="still-look" src="./assets/${activeDesignSource().palette}.webp" alt=""><p><span aria-hidden="true"></span>Preparing 3D view…</p></div>
       <div class="viewer-stage-actions" aria-label="Viewer controls">
         <button type="button" class="viewer-tool viewer-tool-icon" data-viewer-action="orbit" aria-label="Auto orbit" title="Auto orbit" aria-pressed="false">${orbitIcon}</button>
         <button type="button" class="viewer-tool viewer-tool-icon" data-viewer-action="reset" aria-label="Reset view" title="Reset view">${resetIcon}</button>
@@ -1340,7 +1416,7 @@ function viewer({ plate = false } = {}) {
         <button type="button" class="viewer-tool" data-viewer-action="detail" aria-pressed="false">Detail</button>
       </div>
       <div class="viewer-status" data-viewer-status aria-live="polite">Drag to orbit. Scroll or pinch to zoom.</div>
-      <div class="viewer-svg-fallback" data-svg-fallback hidden><div class="viewer-renderer-label">3D stage unavailable</div><p class="viewer-fallback-note">${escapeHTML(DIRECTIONS[activeDesignSource().direction].label)} · WebGL preview unavailable in this browser</p></div>
+
     </div>
   </section>`;
 }
@@ -1348,8 +1424,7 @@ function viewer({ plate = false } = {}) {
 function syncStageOverlay() {
   const hud = document.querySelector("[data-stage-hud]");
   if (hud) hud.innerHTML = stageHudMarkup();
-  const fallbackNote = document.querySelector(".viewer-fallback-note");
-  if (fallbackNote) fallbackNote.textContent = `${DIRECTIONS[activeDesignSource().direction].label} · WebGL preview unavailable in this browser`;
+
 }
 
 function workbench() {
@@ -1363,7 +1438,7 @@ function workbench() {
   const savedState = state.saveUnavailable ? "Saving unavailable" : state.submissions.length ? `${state.submissions.length} review${state.submissions.length === 1 ? "" : "s"} saved` : "Draft saved locally";
   const dockFooter = reviewMode
     ? `<footer class="submission-bar review-action-bar"><div class="review-action-meta"><span class="action-state">Trade-off review</span><span>Compare or revise in studio</span></div><div class="review-action-buttons"><button type="button" class="button quiet" data-action="studio">← Revise in studio</button>${latestCanReflect() ? '<button type="button" class="button primary" data-action="reflect">Continue to reflection →</button>' : ""}</div></footer>`
-    : `<footer class="submission-bar ${evaluation.canSubmit ? "" : "is-blocked"}"><div><span class="action-state">${evaluation.canSubmit ? "Ready to submit" : "Budget limit exceeded"}</span><p ${evaluation.canSubmit ? "" : 'id="submission-blocked-note"'}>${evaluation.canSubmit ? savedState : `Reduce by ${overBy}u to enable review`}</p></div><button type="button" class="button primary" data-action="submit" ${evaluation.canSubmit ? "" : 'disabled aria-describedby="submission-blocked-note"'}>${evaluation.canSubmit ? state.submissions.length ? "Submit revision →" : "Submit for review →" : `${lockIcon}<span>Submission blocked</span>`}</button></footer>`;
+    : `<footer class="submission-bar ${evaluation.canSubmit ? "" : "is-blocked"}"><button class="jump-look" type="button">View look ↑</button><div class="submit-copy"><span class="action-state">${evaluation.canSubmit ? "Ready to submit" : "Budget limit exceeded"}</span><p ${evaluation.canSubmit ? "" : 'id="submission-blocked-note"'}>${evaluation.canSubmit ? savedState : `Reduce by ${overBy}u to enable review`}</p></div><button type="button" class="button primary" data-action="submit" ${evaluation.canSubmit ? "" : 'disabled aria-describedby="submission-blocked-note"'}>${evaluation.canSubmit ? state.submissions.length ? "Submit revision →" : "Submit for review →" : `${lockIcon}<span>Submission blocked</span>`}</button></footer>`;
 
   return `<section class="workbench ${reviewMode ? "is-review-mode" : ""}" id="workbench">
     <div class="workbench-grid">
@@ -1530,7 +1605,7 @@ function shell() {
       <i class="rail-rivet is-left" aria-hidden="true"></i>
       <i class="rail-rivet is-right" aria-hidden="true"></i>
     </header>
-    <main class="main-content">${workbench()}</main>
+    <main class="main-content" tabindex="-1">${workbench()}</main>
   </div>`;
 }
 
@@ -1585,13 +1660,28 @@ function positionGlassLens(containerSelector, activeSelector, { animate = true }
   lensCache.set(containerSelector, { x, y, w, h });
 }
 
+let editPosition = 0;
+function syncJump() {
+  const jump = document.querySelector(".jump-look");
+  if (!jump) return;
+  const below = window.scrollY > 170;
+  const label = below ? "View look ↑" : "Edit look ↓";
+  if (jump.textContent !== label) jump.textContent = label;
+  jump.closest("footer").classList.toggle("show-jump", below || editPosition > 0);
+}
+window.addEventListener("scroll", syncJump, { passive: true });
 function render() {
   const app = document.querySelector("#app");
-  const showViewer = state.activePanel === "brief" || state.activePanel === "studio" || (state.activePanel === "review" && latestSubmission());
+  const showViewer = (state.activePanel === "brief" && liveBrief) || state.activePanel === "studio" || (state.activePanel === "review" && latestSubmission());
   const reusableViewport = showViewer && activeViewer?.viewport?.isConnected ? activeViewer.viewport : null;
   if (reusableViewport) reusableViewport.remove();
   else if (activeViewer) disposeViewer();
+  if (state.activePanel !== "studio") editPosition = 0;
   app.innerHTML = shell();
+  app.querySelectorAll(".controls-panel fieldset").forEach((field,i)=>field.classList.toggle("shown-tool", i===toolIndex));
+  syncJump();
+  app.querySelector(".nav-link.is-current")?.setAttribute("aria-current","step");
+  app.querySelector(".viewer-viewport")?.setAttribute("tabindex","-1");
   requestAnimationFrame(() => {
     positionGlassLens(".topbar nav", ".nav-link.is-current", { animate: true });
     positionGlassLens(".viewer-views", ".viewer-tool[aria-pressed='true']", { animate: false });
@@ -1604,13 +1694,17 @@ function render() {
     sync3DViewer();
     syncStageOverlay();
   } else if (replacement) {
-    initialise3DViewer();
+    if (viewerFailed) showReference();
+    else requestAnimationFrame(() => {
+      if (replacement.isConnected && !activeViewer) initialise3DViewer();
+    });
   } else if (activeViewer) {
     disposeViewer();
   }
 }
 
 function captureViewerSnapshot() {
+  if (activeViewer?.temporaryLooks?.size) return "";
   const canvas = activeViewer?.renderer?.domElement;
   if (!canvas || !canvas.width || !canvas.height) return "";
   const { camera, controls, scene, renderer, presets, targetY = 0.55 } = activeViewer;
@@ -1668,6 +1762,7 @@ function submit() {
     setState({ activePanel: "review", reviewVisited: true });
     return;
   }
+  lastEdit = null;
   isSubmitting = true;
   try {
     const snapshot = snapshotDesign(state);
@@ -1695,12 +1790,26 @@ function submit() {
 function reset() {
   if (!window.confirm("Restart this rehearsal? Current prototype progress saved in this browser will be cleared.")) return;
   reviewPreviewMode = "submitted";
+  toolIndex = 4; liveBrief = false; lastEdit = null; viewerFailed = false;
   state = emptyState();
   try { localStorage.removeItem(STORAGE_KEY); } catch { state.saveUnavailable = true; }
   render();
   toast("Rehearsal restarted.");
 }
 document.addEventListener("click", (event) => {
+  if (event.target.closest(".jump-look")) {
+    const below = window.scrollY > 170;
+    if (below) editPosition = window.scrollY;
+    window.scrollTo({top:below ? 0 : editPosition,behavior:reducedMotionQuery.matches ? "instant" : "smooth"});
+    return;
+  }
+  const toolButton = event.target.closest("[data-tool-index]");
+  if (toolButton) {
+    toolIndex = Number(toolButton.dataset.toolIndex);
+    document.querySelectorAll("[data-tool-index]").forEach(b=>b.setAttribute("aria-pressed",String(b===toolButton)));
+    document.querySelectorAll(".controls-panel fieldset").forEach((group,i)=>group.classList.toggle("shown-tool",i===toolIndex));
+    return;
+  }
   const uiToggle = event.target.closest("[data-ui]");
   if (uiToggle) {
     if (uiToggle.dataset.ui === "preview-submitted") { reviewPreviewMode = "submitted"; sync3DViewer(); syncStageOverlay(); return; }
@@ -1709,8 +1818,22 @@ document.addEventListener("click", (event) => {
   const element = event.target.closest("[data-action]");
   if (!element || element.disabled) return;
   const action = element.dataset.action;
-  const focused = document.activeElement?.dataset?.value;
-  const field = document.activeElement?.dataset?.field;
+  const editing = ["choose","detail","undo-edit"].includes(action);
+  const scroll = { top:window.scrollY, panel:document.querySelector(".studio-tools, .brief-copy")?.scrollTop || 0 };
+  const expanded = document.querySelector(".project-notes")?.open;
+  const fromBudget = Boolean(element.closest(".cost-options"));
+  if (fromBudget && action !== "undo-edit") toolIndex = element.dataset.field==="material" ? 0 : action==="detail" ? 1 : 2;
+  const focused = element.dataset.value;
+  const field = element.dataset.field;
+  if (action === "view-3d") { liveBrief = !liveBrief; render(); }
+  if (action === "undo-edit" && lastEdit) {
+    const previous = lastEdit;
+    lastEdit = null;
+    setState(previous);
+  }
+  if (["choose","detail"].includes(action)) {
+    lastEdit = { material:state.material, palette:state.palette, silhouette:state.silhouette, direction:state.direction, details:[...state.details], completed:state.completed };
+  }
   if (action === "look") switchGarmentLook(element.dataset.look);
   if (action === "choose" && ["direction", "material", "silhouette", "palette"].includes(element.dataset.field)) {
     setState({ [element.dataset.field]: element.dataset.value, completed: false });
@@ -1721,8 +1844,9 @@ document.addEventListener("click", (event) => {
     setState({ details: normalizeDetails(raw), completed: false });
   }
   if (action === "submit") submit();
-  if (action === "brief") { document.querySelector(".toast")?.remove(); setState({ activePanel: "brief" }); }
+  if (action === "brief") { liveBrief = false; document.querySelector(".toast")?.remove(); setState({ activePanel: "brief" }); }
   if (action === "enter-studio" || action === "studio") {
+    toolIndex = 4;
     document.querySelector(".toast")?.remove();
     setState({ acceptedBrief: true, briefAccepted: true, constraintsReviewed: true, activePanel: "studio", stage: Math.max(Number(state.stage || 0), 5) });
   }
@@ -1744,14 +1868,27 @@ document.addEventListener("click", (event) => {
   }
   if (action === "reset") reset();
   requestAnimationFrame(() => {
-    if (["brief", "enter-studio", "studio", "review", "reflect", "reopen-reflect", "complete"].includes(action)) {
+    if (["brief", "enter-studio", "studio", "review", "reflect", "reopen-reflect", "complete","submit"].includes(action)) {
+      document.querySelector(".main-content")?.focus({preventScroll:true});
       window.scrollTo({ top: 0, behavior: "instant" });
       document.querySelector(".journal-shell")?.scrollTo({ top: 0, behavior: "instant" });
       document.querySelector(".studio-tools")?.scrollTo({ top: 0, behavior: "instant" });
     }
-    if (focused) document.querySelector(`[data-field="${field}"][data-value="${focused}"]`)?.focus() || document.querySelector(`[data-action="detail"][data-value="${focused}"]`)?.focus();
+    if (editing || action === "view-3d") {
+      const notes = document.querySelector(".project-notes");
+      if (notes) notes.open = Boolean(expanded);
+      document.querySelector(".studio-tools, .brief-copy")?.scrollTo({top:scroll.panel,behavior:"instant"});
+      window.scrollTo({top:scroll.top, behavior:"instant"});
+      const focusTarget = fromBudget ? document.querySelector('[data-action="undo-edit"]') || document.querySelector(".cost-options button") || document.querySelector(".shown-tool button[aria-pressed=true], .shown-tool button") :
+        action === "view-3d" ? document.querySelector(".inspect-look") :
+        document.querySelector(`[data-action="${action}"][data-value="${focused}"]${field ? '[data-field="' + field + '"]' : ''}`);
+      focusTarget?.focus({preventScroll:true});
+      const cost = evaluateDesign(state).cost;
+      document.getElementById("feedback").textContent = cost + " of 100 units used. " + (cost > 100 ? (cost - 100) + " over budget." : (100 - cost) + " remaining.");
+    }
   });
 });
+document.addEventListener("visibilitychange", () => activeViewer?.redraw?.());
 document.addEventListener("input", (event) => {
   const key = event.target.dataset.reflection;
   if (!key) return;
