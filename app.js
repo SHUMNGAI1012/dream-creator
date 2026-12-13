@@ -1,11 +1,34 @@
 import * as THREE from "./vendor/three.module.js";
 import { OrbitControls } from "./vendor/examples/jsm/controls/OrbitControls.js";
 import { GLTFLoader } from "./vendor/examples/jsm/loaders/GLTFLoader.js";
-import { DETAILS, DIRECTIONS, MATERIALS, PALETTES, SILHOUETTES, describeChanges, evaluateDesign, initialState, snapshotDesign } from "./engine.mjs?v=17";
+import {
+  CAREER_CATALOG,
+  CAREER_IDS,
+  DETAILS,
+  DIRECTIONS,
+  ENG_ARCHITECTURES,
+  ENG_DEPLOYMENT,
+  ENG_MODULES,
+  ENG_RELIABILITY,
+  MATERIALS,
+  PALETTES,
+  RES_DEPTH,
+  RES_METHODS,
+  RES_SCOPE,
+  RES_SYNTHESIS,
+  SILHOUETTES,
+  createInitialCareerState,
+  describeCareerChanges,
+  evaluateCareer,
+  evaluateDesign,
+  initialState,
+  snapshotCareer,
+} from "./engine.mjs?v=18";
 
 THREE.Cache.enabled = true;
 
-const STORAGE_KEY = "dream-creator-fashion-prototype-v1";
+const STORAGE_KEY = "dream-creator-rehearsal-v2";
+const LEGACY_STORAGE_KEY = "dream-creator-fashion-prototype-v1";
 const MODEL_ASSETS = {
   // Set available to true only when a standalone mannequin GLB is paired with garment-only looks.
   avatar: { url: "./assets/avatar-optimized.glb", available: false, transform: { scale: 3.7, position: [0, -2.78, 0] } },
@@ -21,64 +44,128 @@ const MODEL_ASSETS = {
     },
   ],
 };
-const brief = {
-  title: "Neo-traditional concept capsule",
-  scenario: "Fictional prototype brief",
-  audience: "Editorial stylists and costume designers balancing sculptural East Asian silhouettes with everyday movement",
-  need: "Shape one cohesive layered concept look under a hard 100-unit prototype budget",
-  budget: "100 prototype simulation units",
-};
-const prompts = [
-  ["process", "The design process", "What part of shaping the look held your attention?"],
-  ["constraints", "Working with constraints", "How did the fictional user and budget limit or clarify your choices?"],
-  ["tradeoffs", "Making trade-offs", "Which trade-off did you decide to keep, change, or accept?"],
-  ["revision", "Revising the design", "What changed when you returned to the studio after the review?"],
-];
 
-const clone = () => JSON.parse(JSON.stringify(initialState));
+const CAREER_CONFIG = {
+  fashion: {
+    constraintLabel: "Sampling Budget",
+    brief: {
+      eyebrow: "Project brief",
+      title: "Neo-traditional concept capsule",
+      lead: "Shape one layered neo-traditional silhouette balancing structural drape, modular details, and a hard 100-unit sampling budget.",
+      targetLabel: "Scenario audience",
+      targetValue: "Editorial stylists and costume designers balancing sculptural East Asian silhouettes with everyday movement",
+      needLabel: "Design need",
+      needValue: "Shape one cohesive layered concept look under a hard 100-unit sampling budget",
+      ceiling: "Sampling Budget · 100u Resource Limit",
+      scope: "Prototype simulation rules, not industry pricing",
+      plateTitle: "Spec sheet · Look 01",
+      enterCta: "Enter 3D studio →",
+      returnCta: "Return to 3D studio →",
+      studioLabel: "3D studio",
+    },
+    prompts: [
+      ["process", "The design process", "What part of shaping the look held your attention?"],
+      ["constraints", "Sampling budget cap", "How did the fictional user and 100u Sampling Budget clarify your choices?"],
+      ["tradeoffs", "Making trade-offs", "Which trade-off did you decide to keep, change, or accept?"],
+      ["revision", "Revising the design", "What changed when you returned to the studio after the review?"],
+    ],
+    reviewLabels: ["Sampling headroom", "Direction alignment", "Everyday wearability"],
+    completeHeading: "Design rehearsal complete",
+    studioAria: "Garment design controls",
+    reflectionSubtitle: "Capture how the constraints and trade-offs felt while shaping this capsule look.",
+  },
+  engineer: {
+    constraintLabel: "Sprint Capacity",
+    brief: {
+      eyebrow: "Sprint brief",
+      title: "Ship a reliable Web MVP",
+      lead: "Balance service topology, real-time and 3D modules, QA rigor, and deployment reach under a hard 100-unit Sprint Capacity limit.",
+      targetLabel: "Product scope",
+      targetValue: "Interactive Web product team preparing a public MVP release on constrained compute and engineering hours",
+      needLabel: "Delivery need",
+      needValue: "Deliver a stable, maintainable release within a 100-unit Sprint Capacity ceiling",
+      ceiling: "Sprint Capacity · 100u Resource Limit",
+      scope: "Prototype simulation rules, not benchmark telemetry",
+      plateTitle: "System sheet · MVP",
+      enterCta: "Enter Sprint studio →",
+      returnCta: "Return to Sprint studio →",
+      studioLabel: "Sprint studio",
+    },
+    prompts: [
+      ["process", "Architecture trade-off", "Which technical layer carried the hardest trade-off in this Sprint?"],
+      ["constraints", "Sprint capacity cap", "How did the 100u Sprint Capacity limit reshape your initial stack plan?"],
+      ["tradeoffs", "Scope vs. reliability", "What module or ops guardrail did you cut, simplify, or protect?"],
+      ["revision", "Post-review iteration", "What changed in stability or delivery risk after your first review?"],
+    ],
+    reviewLabels: ["Sprint headroom", "Verification balance", "Deployment readiness"],
+    completeHeading: "Sprint rehearsal complete",
+    studioAria: "Software architecture controls",
+    reflectionSubtitle: "Capture how the resource cap and reliability trade-offs shaped your engineering plan.",
+  },
+  researcher: {
+    constraintLabel: "Fieldwork Bandwidth",
+    brief: {
+      eyebrow: "Field brief",
+      title: "Career Image vs. Career Reality",
+      lead: "Plan youth field research examining the gap between imagined career glamour and lived day-to-day constraints under a hard 100-unit fieldwork bandwidth.",
+      targetLabel: "Research focus",
+      targetValue: "Youth exploring creative, technical, and research careers with uneven expectations of daily work reality",
+      needLabel: "Inquiry goal",
+      needValue: "Surface genuine workflow friction without over-claiming beyond a 100-unit fieldwork bandwidth",
+      ceiling: "Fieldwork Bandwidth · 100u Resource Limit",
+      scope: "Prototype simulation rules, not statistical prevalence",
+      plateTitle: "Evidence sheet · Field",
+      enterCta: "Enter Field studio →",
+      returnCta: "Return to Field studio →",
+      studioLabel: "Field studio",
+    },
+    prompts: [
+      ["process", "Method selection", "Which fieldwork trade-off shaped what reality signals you could capture?"],
+      ["constraints", "Bandwidth & sample cap", "How did the 100u Fieldwork Bandwidth force choices between depth and breadth?"],
+      ["tradeoffs", "Evidence boundaries", "Which claims stayed Confirmed vs. Hypothesis or Unverified, and why?"],
+      ["revision", "Refining validity", "What changed in synthesis rigor or bias risk across revisions?"],
+    ],
+    reviewLabels: ["Bandwidth headroom", "Evidence boundaries", "Sample scope"],
+    completeHeading: "Research rehearsal complete",
+    studioAria: "Field research plan controls",
+    reflectionSubtitle: "Capture how fieldwork constraints shaped your evidence boundaries and over-claiming guardrails.",
+  },
+};
+
 const safe = (value, set, fallback) => (Object.hasOwn(set, value) ? value : fallback);
 const escapeHTML = (value = "") => String(value).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#039;");
-function normalizeDetails(rawDetails) {
-  if (!Array.isArray(rawDetails)) return [...initialState.details];
-  const validSet = new Set(rawDetails.filter((key) => Object.hasOwn(DETAILS, key)));
-  return Object.keys(DETAILS).filter((key) => validSet.has(key));
+
+function normalizeArrayField(raw, validObj, fallback) {
+  if (!Array.isArray(raw)) return [...fallback];
+  const validSet = new Set(raw.filter((key) => Object.hasOwn(validObj, key)));
+  return Object.keys(validObj).filter((key) => validSet.has(key));
 }
-function normalizeReflections(raw = {}) {
+
+function normalizeDetails(rawDetails) {
+  return normalizeArrayField(rawDetails, DETAILS, initialState.details);
+}
+
+function normalizeReflections(raw = {}, careerId = "fashion") {
   const clean = {};
-  for (const [key] of prompts) {
+  const list = CAREER_CONFIG[careerId]?.prompts || CAREER_CONFIG.fashion.prompts;
+  for (const [key] of list) {
     clean[key] = typeof raw?.[key] === "string" ? raw[key].slice(0, 280) : "";
   }
   return clean;
 }
-function normalize(source = {}) {
-  const base = { ...clone(), ...source };
+
+function emptyCareerState(careerId) {
   return {
-    ...base,
-    direction: safe(base.direction, DIRECTIONS, initialState.direction),
-    material: safe(base.material, MATERIALS, initialState.material),
-    silhouette: safe(base.silhouette, SILHOUETTES, initialState.silhouette),
-    palette: safe(base.palette, PALETTES, initialState.palette),
-    details: normalizeDetails(base.details),
-    reflections: normalizeReflections(base.reflections),
-  };
-}
-function cleanSubmission(entry) {
-  if (!entry || typeof entry !== "object") return null;
-  const out = normalize(entry);
-  out.preview = typeof entry.preview === "string" && entry.preview.startsWith("data:image/") ? entry.preview : "";
-  return out;
-}
-function emptyState() {
-  return {
-    ...clone(),
+    ...createInitialCareerState(careerId),
+    career: careerId,
     acceptedBrief: false,
     reviewVisited: false,
     activePanel: "brief",
     selectedLook: "look-01",
     maxStage: 0,
-    saveUnavailable: false,
   };
 }
+
 function mapLegacyPanel(panel) {
   if (panel === "workbench" || panel === "studio") return "studio";
   if (panel === "reflection" || panel === "reflect") return "reflect";
@@ -86,67 +173,222 @@ function mapLegacyPanel(panel) {
   if (panel === "brief") return "brief";
   return null;
 }
-function loadState() {
-  try {
-    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
-    if (!saved || saved.version !== 1) return emptyState();
-    const normalized = normalize(saved);
-    const submissions = Array.isArray(saved.submissions) ? saved.submissions.map(cleanSubmission).filter(Boolean) : [];
-    const acceptedBrief = Boolean(saved.acceptedBrief || saved.briefAccepted || Number(saved.stage) > 0 || submissions.length);
-    const reviewVisited = Boolean(saved.reviewVisited || saved.completed || saved.activePanel === "review");
-    const latest = submissions.at(-1) || null;
-    const canReflect = Boolean(latest && evaluateDesign(latest).canSubmit && reviewVisited);
-    let activePanel = mapLegacyPanel(saved.activePanel) || (acceptedBrief ? "studio" : "brief");
-    if (activePanel === "review" && !submissions.length) activePanel = acceptedBrief ? "studio" : "brief";
-    if (activePanel === "reflect" && !canReflect) activePanel = submissions.length ? "review" : (acceptedBrief ? "studio" : "brief");
+
+function normalizeCareerData(careerId, raw = {}) {
+  const base = emptyCareerState(careerId);
+  const merged = { ...base, ...(raw && typeof raw === "object" ? raw : {}), career: careerId };
+  if (careerId === "engineer") {
+    const baseInit = createInitialCareerState("engineer");
     return {
-      ...emptyState(),
-      ...normalized,
-      submissions,
-      acceptedBrief,
-      reviewVisited,
-      activePanel,
-      selectedLook: MODEL_ASSETS.looks.some((item) => item.id === saved.selectedLook) ? saved.selectedLook : "look-01",
-      maxStage: Math.max(Number(saved.maxStage || 0), Number(saved.stage || 0)),
+      ...merged,
+      architecture: safe(merged.architecture, ENG_ARCHITECTURES, baseInit.architecture),
+      modules: normalizeArrayField(merged.modules, ENG_MODULES, baseInit.modules),
+      reliability: safe(merged.reliability, ENG_RELIABILITY, baseInit.reliability),
+      deployment: safe(merged.deployment, ENG_DEPLOYMENT, baseInit.deployment),
+      reflections: normalizeReflections(merged.reflections, "engineer"),
     };
-  } catch { return emptyState(); }
+  }
+  if (careerId === "researcher") {
+    const baseInit = createInitialCareerState("researcher");
+    return {
+      ...merged,
+      method: safe(merged.method, RES_METHODS, baseInit.method),
+      depth: normalizeArrayField(merged.depth, RES_DEPTH, baseInit.depth),
+      synthesis: safe(merged.synthesis, RES_SYNTHESIS, baseInit.synthesis),
+      scope: safe(merged.scope, RES_SCOPE, baseInit.scope),
+      reflections: normalizeReflections(merged.reflections, "researcher"),
+    };
+  }
+  return {
+    ...merged,
+    direction: safe(merged.direction, DIRECTIONS, initialState.direction),
+    material: safe(merged.material, MATERIALS, initialState.material),
+    silhouette: safe(merged.silhouette, SILHOUETTES, initialState.silhouette),
+    palette: safe(merged.palette, PALETTES, initialState.palette),
+    details: normalizeDetails(merged.details),
+    reflections: normalizeReflections(merged.reflections, "fashion"),
+  };
 }
-let state = loadState();
+
+function cleanSubmission(careerId, entry) {
+  if (!entry || typeof entry !== "object") return null;
+  const out = normalizeCareerData(careerId, entry);
+  if (careerId === "fashion") {
+    out.preview = typeof entry.preview === "string" && entry.preview.startsWith("data:image/") ? entry.preview : "";
+  }
+  return out;
+}
+
+function hydrateCareerSlot(careerId, saved) {
+  const base = emptyCareerState(careerId);
+  if (!saved || typeof saved !== "object") return base;
+  const normalized = normalizeCareerData(careerId, saved);
+  const submissions = Array.isArray(saved.submissions)
+    ? saved.submissions.map((item) => cleanSubmission(careerId, item)).filter(Boolean)
+    : [];
+  const acceptedBrief = Boolean(saved.acceptedBrief || saved.briefAccepted || Number(saved.stage) > 0 || submissions.length);
+  const reviewVisited = Boolean(saved.reviewVisited || saved.completed || saved.activePanel === "review");
+  const latest = submissions.at(-1) || null;
+  const canReflect = Boolean(latest && evaluateCareer(careerId, latest).canSubmit && reviewVisited);
+  let activePanel = mapLegacyPanel(saved.activePanel) || (acceptedBrief ? "studio" : "brief");
+  if (activePanel === "review" && !submissions.length) activePanel = acceptedBrief ? "studio" : "brief";
+  if (activePanel === "reflect" && !canReflect) activePanel = submissions.length ? "review" : (acceptedBrief ? "studio" : "brief");
+  return {
+    ...base,
+    ...normalized,
+    submissions,
+    acceptedBrief,
+    reviewVisited,
+    activePanel,
+    selectedLook: MODEL_ASSETS.looks.some((item) => item.id === saved.selectedLook) ? saved.selectedLook : "look-01",
+    maxStage: Math.max(Number(saved.maxStage || 0), Number(saved.stage || 0)),
+  };
+}
+
+function loadStore() {
+  const fresh = {
+    version: 2,
+    activeCareer: null,
+    saveUnavailable: false,
+    careers: {
+      fashion: emptyCareerState("fashion"),
+      engineer: emptyCareerState("engineer"),
+      researcher: emptyCareerState("researcher"),
+    },
+  };
+  try {
+    const rawV2 = localStorage.getItem(STORAGE_KEY);
+    if (rawV2) {
+      const parsed = JSON.parse(rawV2);
+      if (parsed && parsed.version === 2 && parsed.careers) {
+        for (const id of CAREER_IDS) {
+          fresh.careers[id] = hydrateCareerSlot(id, parsed.careers[id]);
+        }
+        return fresh;
+      }
+    }
+    const rawLegacy = localStorage.getItem(LEGACY_STORAGE_KEY);
+    if (rawLegacy) {
+      const legacy = JSON.parse(rawLegacy);
+      if (legacy && legacy.version === 1) {
+        fresh.careers.fashion = hydrateCareerSlot("fashion", legacy);
+      }
+    }
+  } catch { /* ignore storage read errors */ }
+  return fresh;
+}
+
+let store = loadStore();
+let state = store.careers.fashion;
 let toastTimer;
 let activeViewer = null;
 let reviewPreviewMode = "submitted";
 let isSubmitting = false;
+
+function activeCareerId() {
+  return CAREER_IDS.includes(store.activeCareer) ? store.activeCareer : "fashion";
+}
+
+function syncActiveStateRef() {
+  state = store.careers[activeCareerId()];
+}
+
 function persist() {
-  state.updatedAt = new Date().toISOString();
-  state.maxStage = Math.max(Number(state.maxStage || 0), state.acceptedBrief ? 1 : 0);
-  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); state.saveUnavailable = false; return true; }
-  catch {
+  const cid = activeCareerId();
+  if (store.activeCareer) {
+    store.careers[cid].updatedAt = new Date().toISOString();
+    store.careers[cid].maxStage = Math.max(Number(store.careers[cid].maxStage || 0), store.careers[cid].acceptedBrief ? 1 : 0);
+  }
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(store));
+    store.saveUnavailable = false;
+    return true;
+  } catch {
     try {
-      const slim = { ...state, submissions: state.submissions.map((item) => ({ ...item, preview: "" })) };
+      const slim = {
+        ...store,
+        careers: {
+          ...store.careers,
+          fashion: {
+            ...store.careers.fashion,
+            submissions: store.careers.fashion.submissions.map((item) => ({ ...item, preview: "" })),
+          },
+        },
+      };
       localStorage.setItem(STORAGE_KEY, JSON.stringify(slim));
-      state.saveUnavailable = false;
+      store.saveUnavailable = false;
       return true;
-    } catch { state.saveUnavailable = true; return false; }
+    } catch {
+      store.saveUnavailable = true;
+      return false;
+    }
   }
 }
-function setState(patch, renderNow = true) { state = normalize({ ...state, ...patch }); persist(); if (renderNow) render(); }
-function toast(message) { clearTimeout(toastTimer); document.querySelector(".toast")?.remove(); const element = document.createElement("div"); element.className = "toast"; element.textContent = message; document.body.append(element); toastTimer = setTimeout(() => element.remove(), 2600); }
-function design(source = state) { return { direction: source.direction, material: source.material, silhouette: source.silhouette, palette: source.palette, details: normalizeDetails(source.details) }; }
-function sameDesign(first, second) { return JSON.stringify(design(first)) === JSON.stringify(design(second)); }
+
+function setState(patch, renderNow = true) {
+  const cid = activeCareerId();
+  store.careers[cid] = normalizeCareerData(cid, { ...store.careers[cid], ...patch });
+  syncActiveStateRef();
+  persist();
+  if (renderNow) render();
+}
+
+function toast(message) {
+  clearTimeout(toastTimer);
+  document.querySelector(".toast")?.remove();
+  const element = document.createElement("div");
+  element.className = "toast";
+  element.textContent = message;
+  document.body.append(element);
+  toastTimer = setTimeout(() => element.remove(), 2600);
+}
+
+function design(source = state, careerId = activeCareerId()) {
+  if (careerId === "engineer") {
+    return {
+      architecture: source.architecture,
+      modules: normalizeArrayField(source.modules, ENG_MODULES, []),
+      reliability: source.reliability,
+      deployment: source.deployment,
+    };
+  }
+  if (careerId === "researcher") {
+    return {
+      method: source.method,
+      depth: normalizeArrayField(source.depth, RES_DEPTH, []),
+      synthesis: source.synthesis,
+      scope: source.scope,
+    };
+  }
+  return {
+    direction: source.direction,
+    material: source.material,
+    silhouette: source.silhouette,
+    palette: source.palette,
+    details: normalizeDetails(source.details),
+  };
+}
+
+function sameDesign(first, second, careerId = activeCareerId()) {
+  return JSON.stringify(design(first, careerId)) === JSON.stringify(design(second, careerId));
+}
 function latestSubmission() { return state.submissions.at(-1) || null; }
-function latestCanReflect() { const latest = latestSubmission(); return Boolean(latest && evaluateDesign(latest).canSubmit && state.reviewVisited); }
+function latestCanReflect() {
+  const latest = latestSubmission();
+  return Boolean(latest && evaluateCareer(activeCareerId(), latest).canSubmit && state.reviewVisited);
+}
 function activeDesignSource() {
   if (state.activePanel === "review" && reviewPreviewMode === "submitted" && latestSubmission()) return latestSubmission();
   return state;
 }
-function reflectionGateReason(currentEvaluation = evaluateDesign(state)) {
+function reflectionGateReason(currentEvaluation = evaluateCareer(activeCareerId(), state)) {
   if (latestCanReflect()) return "Available in stage 04";
   if (latestSubmission()) {
-    return evaluateDesign(latestSubmission()).canSubmit
+    return evaluateCareer(activeCareerId(), latestSubmission()).canSubmit
       ? "Open 03 Review before entering reflection"
-      : "Submit a revised concept within budget to open reflection";
+      : "Submit a revised plan within the 100u resource limit to open reflection";
   }
-  return currentEvaluation.canSubmit ? "Submit your concept in review to open reflection" : "Bring cost within budget and submit a concept first";
+  return currentEvaluation.canSubmit ? "Submit your plan in review to open reflection" : "Bring usage within the 100u resource limit and submit first";
 }
 
 function iconSVG(pathMarkup) {
@@ -155,8 +397,59 @@ function iconSVG(pathMarkup) {
 const lockIcon = iconSVG('<rect x="3.5" y="7" width="9" height="6.5" rx="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/>');
 const checkIcon = iconSVG('<path d="M3.5 8.2 6.5 11.2 12.5 4.8"/>');
 
+function engineerSnapshotSVG(source) {
+  const ev = evaluateCareer("engineer", source);
+  const mono = source.architecture === "monolith";
+  const mods = source.modules || [];
+  const activeStroke = "#E5E5EA";
+  const dimCol = "#2C2C32";
+  const strokeCol = "#52525B";
+  return `<svg viewBox="0 0 120 150" class="snapshot-svg" aria-hidden="true">
+    <rect width="120" height="150" fill="#0B0B0E"/>
+    <rect x="16" y="18" width="88" height="22" rx="4" fill="#18181D" stroke="${strokeCol}"/>
+    <text x="60" y="33" text-anchor="middle" fill="#F5F5F7" font-size="9" font-family="Geist Mono, monospace">${mono ? "Monolith" : "Microsvc"}</text>
+    <line x1="60" y1="40" x2="60" y2="56" stroke="${strokeCol}" stroke-width="1.5"/>
+    <rect x="16" y="56" width="26" height="24" rx="4" fill="${mods.includes("realtime") ? "rgba(255,255,255,0.12)" : "#16161A"}" stroke="${mods.includes("realtime") ? activeStroke : dimCol}"/>
+    <rect x="47" y="56" width="26" height="24" rx="4" fill="${mods.includes("pipeline3d") ? "rgba(255,255,255,0.12)" : "#16161A"}" stroke="${mods.includes("pipeline3d") ? activeStroke : dimCol}"/>
+    <rect x="78" y="56" width="26" height="24" rx="4" fill="${mods.includes("analytics") ? "rgba(255,255,255,0.12)" : "#16161A"}" stroke="${mods.includes("analytics") ? activeStroke : dimCol}"/>
+    <text x="29" y="71" text-anchor="middle" fill="#F5F5F7" font-size="8" font-family="Geist Mono, monospace">Sync</text>
+    <text x="60" y="71" text-anchor="middle" fill="#F5F5F7" font-size="8" font-family="Geist Mono, monospace">3D</text>
+    <text x="91" y="71" text-anchor="middle" fill="#F5F5F7" font-size="8" font-family="Geist Mono, monospace">Data</text>
+    <rect x="16" y="96" width="88" height="18" rx="4" fill="#16161B" stroke="${strokeCol}"/>
+    <text x="60" y="108" text-anchor="middle" fill="#A1A1A6" font-size="8" font-family="Geist Mono, monospace">${escapeHTML(ENG_RELIABILITY[source.reliability].label.slice(0, 12))}</text>
+    <text x="60" y="134" text-anchor="middle" fill="#F5F5F7" font-size="11" font-family="Geist Mono, monospace">${ev.cost}/100u</text>
+  </svg>`;
+}
+
+function researcherSnapshotSVG(source) {
+  const ev = evaluateCareer("researcher", source);
+  const { Confirmed, Hypothesis, Unverified } = ev.matrix.counts;
+  const total = Math.max(1, Confirmed + Hypothesis + Unverified);
+  const w1 = (Confirmed / total) * 88;
+  const w2 = (Hypothesis / total) * 88;
+  const w3 = Math.max(0, 88 - w1 - w2);
+  return `<svg viewBox="0 0 120 150" class="snapshot-svg" aria-hidden="true">
+    <rect width="120" height="150" fill="#0B0B0E"/>
+    <rect x="16" y="22" width="${w1.toFixed(1)}" height="12" fill="#E5E5EA"/>
+    <rect x="${(16 + w1).toFixed(1)}" y="22" width="${w2.toFixed(1)}" height="12" fill="#C89B54"/>
+    <rect x="${(16 + w1 + w2).toFixed(1)}" y="22" width="${w3.toFixed(1)}" height="12" fill="#3A3A42"/>
+    <text x="16" y="56" fill="#F5F5F7" font-size="9" font-family="Geist Mono, monospace">${Confirmed} Confirmed</text>
+    <text x="16" y="74" fill="#D8B57C" font-size="9" font-family="Geist Mono, monospace">${Hypothesis} Hypothesis</text>
+    <text x="16" y="92" fill="#86868B" font-size="9" font-family="Geist Mono, monospace">${Unverified} Unverified</text>
+    <text x="16" y="114" fill="#A1A1A6" font-size="8" font-family="Geist Mono, monospace">Risk: ${escapeHTML(ev.matrix.overclaimRisk)}</text>
+    <text x="60" y="136" text-anchor="middle" fill="#F5F5F7" font-size="11" font-family="Geist Mono, monospace">${ev.cost}/100u</text>
+  </svg>`;
+}
+
 function lookPreviewFigure(source = state, { compact = false } = {}) {
-  const item = design(source);
+  const cid = activeCareerId();
+  if (cid === "engineer") {
+    return `<figure class="look-snapshot ${compact ? "is-compact" : ""}">${engineerSnapshotSVG(source)}</figure>`;
+  }
+  if (cid === "researcher") {
+    return `<figure class="look-snapshot ${compact ? "is-compact" : ""}">${researcherSnapshotSVG(source)}</figure>`;
+  }
+  const item = design(source, "fashion");
   const src = typeof source?.preview === "string" && source.preview.startsWith("data:image/")
     ? source.preview
     : "./assets/look-01-preview.png";
@@ -397,6 +690,7 @@ function disposeViewer() {
     });
   }
   activeViewer.renderer?.dispose();
+  activeViewer.renderer?.domElement?.remove();
   activeViewer = null;
 }
 
@@ -1120,14 +1414,78 @@ function initialise3DViewer() {
 }
 function chips(collection, field) { return Object.entries(collection).map(([key, item]) => `<button type="button" class="chip ${state[field] === key ? "is-selected" : ""}" data-action="choose" data-field="${field}" data-value="${key}" aria-pressed="${state[field] === key}">${escapeHTML(item.label)}</button>`).join(""); }
 function details() { return Object.entries(DETAILS).map(([key, item]) => `<button type="button" class="chip ${state.details.includes(key) ? "is-selected" : ""}" data-action="detail" data-value="${key}" aria-pressed="${state.details.includes(key)}">${escapeHTML(item.label)}</button>`).join(""); }
-function signals(evaluation) { return { direction: evaluation.coherence >= 4 ? "Choices reinforce the direction" : evaluation.coherence >= 3 ? "Direction is present; refine focal detail" : "Choices pull in different directions", use: evaluation.practicality >= 4 ? "Supports everyday movement" : evaluation.practicality >= 3 ? "Some movement trade-offs" : "Movement needs another look" }; }
-function contributors() { const list = [`${MATERIALS[state.material].label} (${MATERIALS[state.material].cost}u)`, `${SILHOUETTES[state.silhouette].label} (${SILHOUETTES[state.silhouette].cost}u)`]; list.push(state.details.length ? `${state.details.map((key) => DETAILS[key].label).join(" + ")} (${state.details.reduce((sum, key) => sum + DETAILS[key].cost, 0)}u)` : "No construction details (0u)"); return list.join(" · "); }
+function signals(evaluation) {
+  const cid = activeCareerId();
+  if (cid === "engineer") {
+    return {
+      direction: evaluation.qaGap >= 2 ? "Verification trails stack complexity" : "Verification matches stack surface",
+      use: evaluation.coherence >= 4 ? "Supports stable MVP release" : "Release risk requires tighter scope",
+    };
+  }
+  if (cid === "researcher") {
+    return {
+      direction: evaluation.matrix.overclaimRisk === "High" || evaluation.matrix.overclaimRisk === "Elevated"
+        ? `Over-claiming risk: ${evaluation.matrix.overclaimRisk}`
+        : "Evidence boundaries stay grounded",
+      use: `${evaluation.matrix.counts.Confirmed} confirmed · ${evaluation.matrix.counts.Hypothesis} hypothesis · ${evaluation.matrix.counts.Unverified} unverified`,
+    };
+  }
+  return {
+    direction: evaluation.coherence >= 4 ? "Choices reinforce the direction" : evaluation.coherence >= 3 ? "Direction is present; refine focal detail" : "Choices pull in different directions",
+    use: evaluation.practicality >= 4 ? "Supports everyday movement" : evaluation.practicality >= 3 ? "Some movement trade-offs" : "Movement needs another look",
+  };
+}
+
+function contributors() {
+  const cid = activeCareerId();
+  if (cid === "engineer") {
+    const mods = (state.modules || []).length
+      ? `${state.modules.map((key) => ENG_MODULES[key].label).join(" + ")} (${state.modules.reduce((sum, key) => sum + ENG_MODULES[key].cost, 0)}u)`
+      : "No core modules (0u)";
+    return [
+      `${ENG_ARCHITECTURES[state.architecture].label} (${ENG_ARCHITECTURES[state.architecture].cost}u)`,
+      mods,
+      `${ENG_RELIABILITY[state.reliability].label} (${ENG_RELIABILITY[state.reliability].cost}u)`,
+      `${ENG_DEPLOYMENT[state.deployment].label} (${ENG_DEPLOYMENT[state.deployment].cost}u)`,
+    ].join(" · ");
+  }
+  if (cid === "researcher") {
+    const probes = (state.depth || []).length
+      ? `${state.depth.map((key) => RES_DEPTH[key].label).join(" + ")} (${state.depth.reduce((sum, key) => sum + RES_DEPTH[key].cost, 0)}u)`
+      : "No depth probes (0u)";
+    return [
+      `${RES_METHODS[state.method].label} (${RES_METHODS[state.method].cost}u)`,
+      probes,
+      `${RES_SYNTHESIS[state.synthesis].label} (${RES_SYNTHESIS[state.synthesis].cost}u)`,
+      `${RES_SCOPE[state.scope].label} (${RES_SCOPE[state.scope].cost}u)`,
+    ].join(" · ");
+  }
+  const list = [`${MATERIALS[state.material].label} (${MATERIALS[state.material].cost}u)`, `${SILHOUETTES[state.silhouette].label} (${SILHOUETTES[state.silhouette].cost}u)`];
+  list.push(state.details.length ? `${state.details.map((key) => DETAILS[key].label).join(" + ")} (${state.details.reduce((sum, key) => sum + DETAILS[key].cost, 0)}u)` : "No construction details (0u)");
+  return list.join(" · ");
+}
+
 function budgetResolutionHint(evaluation) {
   if (evaluation.canSubmit) {
     const signal = signals(evaluation);
     return `${signal.direction} · ${signal.use}`;
   }
   const overBy = Math.abs(evaluation.remaining);
+  const cid = activeCareerId();
+  if (cid === "engineer") {
+    if (state.architecture === "microservices" && (state.modules || []).length) {
+      return `Over by ${overBy}u — switch to Modular Monolith (-18u) or trim a core module`;
+    }
+    if (state.architecture === "microservices") return `Over by ${overBy}u — switch to Modular Monolith (-18u)`;
+    return `Over by ${overBy}u — defer a core module or simplify QA / deployment`;
+  }
+  if (cid === "researcher") {
+    if (state.method === "contextual" && (state.depth || []).length) {
+      return `Over by ${overBy}u — switch to Structured Questionnaire (-18u) or remove a field depth probe`;
+    }
+    if (state.method === "contextual") return `Over by ${overBy}u — switch to Structured Questionnaire (-18u)`;
+    return `Over by ${overBy}u — remove one field depth probe or narrow participant scope`;
+  }
   if (state.material === "premium" && state.details.length) {
     return `Over by ${overBy}u — switch to Cotton blend (-18u) or remove a construction detail`;
   }
@@ -1140,7 +1498,46 @@ function budgetResolutionHint(evaluation) {
 function meterBars(value, max = 5) {
   return `<span class="meter-bars" aria-label="${value} of ${max}">${Array.from({ length: max }, (_, idx) => `<i class="${idx < value ? "is-on" : ""}"></i>`).join("")}</span>`;
 }
-function costBreakdown(source = state) {
+
+function costBreakdown(source = state, careerId = activeCareerId()) {
+  if (careerId === "engineer") {
+    const base = 32;
+    const arch = ENG_ARCHITECTURES[source.architecture].cost;
+    const mods = (source.modules || []).reduce((sum, key) => sum + (ENG_MODULES[key]?.cost || 0), 0);
+    const guard = ENG_RELIABILITY[source.reliability].cost + ENG_DEPLOYMENT[source.deployment].cost;
+    const total = base + arch + mods + guard;
+    const scale = Math.max(100, total);
+    return {
+      base, mat: arch, sil: mods, det: guard, total, scale,
+      labels: ["Base", "Arch", "Modules", "QA+Deploy"],
+      gatePct: (100 / scale) * 100,
+      segments: [
+        { key: "base", label: "Base", cost: base, pct: (base / scale) * 100 },
+        { key: "mat", label: "Architecture", cost: arch, pct: (arch / scale) * 100 },
+        { key: "sil", label: "Modules", cost: mods, pct: (mods / scale) * 100 },
+        { key: "det", label: "QA & Deploy", cost: guard, pct: (guard / scale) * 100 },
+      ],
+    };
+  }
+  if (careerId === "researcher") {
+    const base = 30;
+    const method = RES_METHODS[source.method].cost;
+    const depth = (source.depth || []).reduce((sum, key) => sum + (RES_DEPTH[key]?.cost || 0), 0);
+    const rigor = RES_SYNTHESIS[source.synthesis].cost + RES_SCOPE[source.scope].cost;
+    const total = base + method + depth + rigor;
+    const scale = Math.max(100, total);
+    return {
+      base, mat: method, sil: depth, det: rigor, total, scale,
+      labels: ["Base", "Method", "Depth", "Syn+Scope"],
+      gatePct: (100 / scale) * 100,
+      segments: [
+        { key: "base", label: "Base", cost: base, pct: (base / scale) * 100 },
+        { key: "mat", label: "Method", cost: method, pct: (method / scale) * 100 },
+        { key: "sil", label: "Field depth", cost: depth, pct: (depth / scale) * 100 },
+        { key: "det", label: "Synthesis & Scope", cost: rigor, pct: (rigor / scale) * 100 },
+      ],
+    };
+  }
   const mat = MATERIALS[source.material].cost;
   const sil = SILHOUETTES[source.silhouette].cost;
   const det = (source.details || []).reduce((sum, key) => sum + (DETAILS[key]?.cost || 0), 0);
@@ -1148,6 +1545,7 @@ function costBreakdown(source = state) {
   const scale = Math.max(100, total);
   return {
     base: 42, mat, sil, det, total, scale,
+    labels: ["Base", "Fabric", "Fit", "Detail"],
     gatePct: (100 / scale) * 100,
     segments: [
       { key: "base", label: "Base", cost: 42, pct: (42 / scale) * 100 },
@@ -1157,11 +1555,14 @@ function costBreakdown(source = state) {
     ],
   };
 }
+
 function segmentedBudgetBar(source = state) {
   const b = costBreakdown(source);
   const over = b.total > 100;
   const overPct = over ? 100 - b.gatePct : 0;
-  return `<div class="seg-budget ${over ? "is-over" : ""}" aria-label="${b.total} of 100 prototype budget units used"><div class="seg-track">${b.segments.map((s) => `<span class="seg-part seg-${s.key}" style="width:${s.pct.toFixed(2)}%" title="${s.label}: ${s.cost}u"></span>`).join("")}${over ? `<span class="seg-overflow" style="left:${b.gatePct.toFixed(2)}%;width:${overPct.toFixed(2)}%" aria-hidden="true"></span>` : ""}<i class="seg-gate" style="left:${b.gatePct.toFixed(2)}%" aria-hidden="true"></i></div><div class="seg-legend"><span>Base <b>42</b></span><span>Fabric <b>${b.mat}</b></span><span>Fit <b>${b.sil}</b></span><span>Detail <b>${b.det}</b></span></div></div>`;
+  const [l0, l1, l2, l3] = b.labels;
+  const label = CAREER_CONFIG[activeCareerId()].constraintLabel;
+  return `<div class="seg-budget ${over ? "is-over" : ""}" aria-label="${b.total} of 100 ${escapeHTML(label)} units used"><div class="seg-track">${b.segments.map((s) => `<span class="seg-part seg-${s.key}" style="width:${s.pct.toFixed(2)}%" title="${s.label}: ${s.cost}u"></span>`).join("")}${over ? `<span class="seg-overflow" style="left:${b.gatePct.toFixed(2)}%;width:${overPct.toFixed(2)}%" aria-hidden="true"></span>` : ""}<i class="seg-gate" style="left:${b.gatePct.toFixed(2)}%" aria-hidden="true"></i></div><div class="seg-legend"><span>${l0} <b>${b.base}</b></span><span>${l1} <b>${b.mat}</b></span><span>${l2} <b>${b.sil}</b></span><span>${l3} <b>${b.det}</b></span></div></div>`;
 }
 
 const briefMaterialNotes = {
@@ -1175,55 +1576,298 @@ const detailStructureNotes = {
   pockets: "Twin 3D hip pouches + hardware",
 };
 
+function renderStagePreviewToggle(ariaLabel = "Preview source") {
+  const submitted = latestSubmission();
+  const showToggle = state.activePanel === "review" && submitted && !sameDesign(submitted, state);
+  if (!showToggle) return "";
+  return `<div class="stage-preview-toggle" role="group" aria-label="${escapeHTML(ariaLabel)}">
+    <button type="button" class="stage-toggle-btn ${reviewPreviewMode === "submitted" ? "is-selected" : ""}" data-ui="preview-submitted" aria-pressed="${reviewPreviewMode === "submitted"}">Submitted look</button>
+    <button type="button" class="stage-toggle-btn ${reviewPreviewMode === "draft" ? "is-selected" : ""}" data-ui="preview-draft" aria-pressed="${reviewPreviewMode === "draft"}">Current draft</button>
+  </div>`;
+}
+
+function engineerArchitectureDiagram(source, ev, { plate = false } = {}) {
+  const isMicro = source.architecture === "microservices";
+  const mods = source.modules || [];
+  const hasRT = mods.includes("realtime");
+  const has3D = mods.includes("pipeline3d");
+  const hasAnalytics = mods.includes("analytics");
+  const over = ev.remaining < 0;
+  const relLabel = ENG_RELIABILITY[source.reliability].label;
+  const depLabel = ENG_DEPLOYMENT[source.deployment].label;
+  const strokeActive = over ? "#FF6961" : "rgba(245, 245, 247, 0.52)";
+  const strokeSubtle = "rgba(255, 255, 255, 0.18)";
+  const strokeAlert = "#D99B43";
+  const nodeFill = "#141418";
+  const activeFill = over ? "rgba(255, 69, 58, 0.08)" : "rgba(255, 255, 255, 0.05)";
+  const inactiveFill = "#0F0F12";
+
+  const topologyMarkup = isMicro
+    ? `
+      <line x1="118" y1="155" x2="144" y2="155" stroke="${strokeActive}" stroke-width="1.5"/>
+      <path d="M218 155 L236 155 L236 66 L254 66 M218 155 L254 155 M218 155 L236 155 L236 244 L254 244" fill="none" stroke="${strokeActive}" stroke-width="1.5" stroke-dasharray="4 3"/>
+      <path d="M344 66 L364 66 L364 72 L384 72 M344 155 L384 155 M344 244 L364 244 L364 236 L384 236" fill="none" stroke="${strokeSubtle}" stroke-width="1.5" stroke-dasharray="4 3"/>
+      <g>
+        <rect x="144" y="108" width="74" height="94" rx="8" fill="${activeFill}" stroke="${strokeActive}" stroke-width="1.5"/>
+        <text x="181" y="134" text-anchor="middle" fill="#A1A1A6" font-size="12" font-family="Geist Mono, monospace">Mesh</text>
+        <text x="181" y="156" text-anchor="middle" fill="#F5F5F7" font-size="12" font-weight="600" font-family="Geist, sans-serif">Gateway</text>
+        <text x="181" y="182" text-anchor="middle" fill="${over ? "#FF6961" : "#A1A1A6"}" font-size="12" font-family="Geist Mono, monospace">Ops ${ev.opsComplexity}/5</text>
+      </g>
+      <g>
+        <rect x="254" y="40" width="90" height="52" rx="8" fill="${nodeFill}" stroke="${strokeActive}"/>
+        <text x="299" y="71" text-anchor="middle" fill="#F5F5F7" font-size="12" font-weight="500" font-family="Geist, sans-serif">Auth svc</text>
+        <rect x="254" y="129" width="90" height="52" rx="8" fill="${nodeFill}" stroke="${strokeActive}"/>
+        <text x="299" y="160" text-anchor="middle" fill="#F5F5F7" font-size="12" font-weight="500" font-family="Geist, sans-serif">Core API</text>
+        <rect x="254" y="218" width="90" height="52" rx="8" fill="${nodeFill}" stroke="${strokeActive}"/>
+        <text x="299" y="249" text-anchor="middle" fill="#F5F5F7" font-size="12" font-weight="500" font-family="Geist, sans-serif">Sync bus</text>
+      </g>`
+    : `
+      <line x1="118" y1="155" x2="156" y2="155" stroke="${strokeActive}" stroke-width="1.5"/>
+      <path d="M336 155 L384 155 M358 155 L358 72 L384 72 M358 155 L358 236 L384 236" fill="none" stroke="${strokeSubtle}" stroke-width="1.5" stroke-dasharray="${hasRT || hasAnalytics ? "none" : "4 4"}"/>
+      <g>
+        <rect x="156" y="94" width="180" height="122" rx="10" fill="${activeFill}" stroke="${strokeActive}" stroke-width="1.5"/>
+        <text x="246" y="122" text-anchor="middle" fill="#A1A1A6" font-size="12" font-family="Geist Mono, monospace">Single core</text>
+        <text x="246" y="146" text-anchor="middle" fill="#F5F5F7" font-size="13" font-weight="600" font-family="Geist, sans-serif">Modular Monolith</text>
+        <line x1="172" y1="164" x2="320" y2="164" stroke="${strokeSubtle}" stroke-width="1"/>
+        <text x="246" y="186" text-anchor="middle" fill="${over ? "#FF6961" : "#A1A1A6"}" font-size="12" font-family="Geist Mono, monospace">In-process · Ops ${ev.opsComplexity}/5</text>
+      </g>`;
+
+  return `<svg class="arch-svg ${plate ? "is-compact" : ""}" viewBox="0 0 640 310" role="img" aria-label="System architecture and load topology for ${escapeHTML(ENG_ARCHITECTURES[source.architecture].label)}">
+    ${topologyMarkup}
+    <path d="M524 72 L536 72 L536 154 M524 154 L548 154 M524 236 L536 236 L536 154" fill="none" stroke="${strokeSubtle}" stroke-width="1.5"/>
+
+    <g>
+      <rect x="16" y="106" width="102" height="98" rx="10" fill="${nodeFill}" stroke="${has3D ? strokeActive : strokeSubtle}" stroke-width="1.5"/>
+      <text x="67" y="132" text-anchor="middle" fill="#A1A1A6" font-size="12" font-family="Geist Mono, monospace">Client</text>
+      <text x="67" y="154" text-anchor="middle" fill="#F5F5F7" font-size="13" font-weight="600" font-family="Geist, sans-serif">Web App</text>
+      <rect x="24" y="168" width="86" height="24" rx="5" fill="${has3D ? activeFill : inactiveFill}" stroke="${has3D ? strokeActive : strokeSubtle}"/>
+      <text x="67" y="184" text-anchor="middle" fill="${has3D ? "#F5F5F7" : "#86868B"}" font-size="12" font-family="Geist, sans-serif">${has3D ? "3D ON" : "No 3D"}</text>
+    </g>
+
+    <g>
+      <rect x="384" y="42" width="140" height="60" rx="8" fill="${hasRT ? activeFill : inactiveFill}" stroke="${hasRT ? strokeActive : strokeSubtle}" stroke-dasharray="${hasRT ? "none" : "4 4"}"/>
+      <text x="454" y="66" text-anchor="middle" fill="${hasRT ? "#F5F5F7" : "#86868B"}" font-size="12" font-weight="600" font-family="Geist, sans-serif">Real-time Sync</text>
+      <text x="454" y="86" text-anchor="middle" fill="${hasRT ? "#A1A1A6" : "#6E6E73"}" font-size="12" font-family="Geist Mono, monospace">${hasRT ? "WS active" : "Deferred"}</text>
+
+      <rect x="384" y="124" width="140" height="60" rx="8" fill="${nodeFill}" stroke="${ev.qaGap >= 2 ? strokeAlert : strokeSubtle}" stroke-width="1.5"/>
+      <text x="454" y="148" text-anchor="middle" fill="#F5F5F7" font-size="12" font-weight="600" font-family="Geist, sans-serif">${escapeHTML(relLabel)}</text>
+      <text x="454" y="168" text-anchor="middle" fill="${ev.qaGap >= 2 ? strokeAlert : "#A1A1A6"}" font-size="12" font-family="Geist Mono, monospace">${ev.qaGap >= 2 ? "QA gap alert" : "QA aligned"}</text>
+
+      <rect x="384" y="206" width="140" height="60" rx="8" fill="${hasAnalytics ? activeFill : inactiveFill}" stroke="${hasAnalytics ? strokeActive : strokeSubtle}" stroke-dasharray="${hasAnalytics ? "none" : "4 4"}"/>
+      <text x="454" y="230" text-anchor="middle" fill="${hasAnalytics ? "#F5F5F7" : "#86868B"}" font-size="12" font-weight="600" font-family="Geist, sans-serif">Analytics Store</text>
+      <text x="454" y="250" text-anchor="middle" fill="${hasAnalytics ? "#A1A1A6" : "#6E6E73"}" font-size="12" font-family="Geist Mono, monospace">${hasAnalytics ? "Events active" : "Deferred"}</text>
+    </g>
+
+    <g>
+      <rect x="548" y="114" width="78" height="80" rx="10" fill="${nodeFill}" stroke="${source.deployment === "single" ? strokeSubtle : strokeActive}"/>
+      <text x="587" y="138" text-anchor="middle" fill="#A1A1A6" font-size="12" font-family="Geist Mono, monospace">Edge</text>
+      <text x="587" y="159" text-anchor="middle" fill="#F5F5F7" font-size="12" font-weight="600" font-family="Geist, sans-serif">${escapeHTML(depLabel.split(" ")[0])}</text>
+      <text x="587" y="177" text-anchor="middle" fill="#A1A1A6" font-size="12" font-family="Geist, sans-serif">${escapeHTML(depLabel.split(" ").slice(1).join(" ") || "Deploy")}</text>
+    </g>
+  </svg>`;
+}
+
+function engineerStageMarkup(source = activeDesignSource(), { plate = false } = {}) {
+  const ev = evaluateCareer("engineer", source);
+  const arch = ENG_ARCHITECTURES[source.architecture];
+  const mods = source.modules || [];
+  const modSummary = mods.length ? mods.map((k) => ENG_MODULES[k].label).join(", ") : "Core only";
+  const capacityPct = Math.min(100, Math.round((ev.cost / ev.budget) * 100));
+  const opsPct = Math.round((ev.opsComplexity / 5) * 100);
+  const stabilityPct = Math.round((ev.coherence / 5) * 100);
+
+  return `<section class="canvas viewer-viewport diagram-viewport ${plate ? "is-plate-mode" : ""}" aria-label="Interactive system architecture and load risk diagram">
+    <div class="diagram-renderer arch-stage" data-renderer="engineer-architecture-stage">
+      ${plate ? "" : `<header class="diagram-head">
+        <div class="stage-hud-left" data-stage-hud>
+          <div class="viewer-renderer-label">Sprint MVP</div>
+          <div class="stage-spec-tag" data-stage-spec>
+            <strong>${escapeHTML(arch.label)}</strong>
+            <span>${escapeHTML(modSummary)} · ${escapeHTML(ENG_RELIABILITY[source.reliability].label)} · ${escapeHTML(ENG_DEPLOYMENT[source.deployment].label)}</span>
+          </div>
+          ${renderStagePreviewToggle("Architecture preview source")}
+        </div>
+        <span class="diagram-status-tag ${ev.remaining < 0 ? "is-danger" : ""}">${ev.cost}/100u · ${ev.remaining < 0 ? `Over by ${Math.abs(ev.remaining)}u` : `${ev.remaining}u left`}</span>
+      </header>`}
+      <div class="diagram-canvas-wrap">
+        ${engineerArchitectureDiagram(source, ev, { plate })}
+      </div>
+      ${plate ? "" : `<div class="arch-telemetry">
+        <div class="arch-bars">
+          <div class="arch-bar-row ${ev.remaining < 0 ? "is-danger" : ""}">
+            <span>Sprint capacity</span>
+            <i><b style="width:${capacityPct}%"></b></i>
+            <em>${ev.cost}/100u</em>
+          </div>
+          <div class="arch-bar-row ${ev.opsComplexity >= 4 ? "is-warn" : ""}">
+            <span>Ops complexity</span>
+            <i><b style="width:${opsPct}%"></b></i>
+            <em>${ev.opsComplexity}/5</em>
+          </div>
+          <div class="arch-bar-row">
+            <span>Release stability</span>
+            <i><b style="width:${stabilityPct}%"></b></i>
+            <em>${ev.coherence}/5</em>
+          </div>
+        </div>
+        <div class="risk-strip" aria-label="Active load and architecture risk flags">
+          <span class="risk-label">Risk signals</span>
+          <div class="risk-chips">${ev.riskTags.length ? ev.riskTags.map((tag) => `<span class="risk-chip">${escapeHTML(tag)}</span>`).join("") : '<span class="risk-chip is-calm">Balanced load profile</span>'}</div>
+        </div>
+      </div>`}
+    </div>
+  </section>`;
+}
+
+function researcherStageMarkup(source = activeDesignSource(), { plate = false } = {}) {
+  const ev = evaluateCareer("researcher", source);
+  const method = RES_METHODS[source.method];
+  const { themes, counts, overclaimRisk, overclaimReason } = ev.matrix;
+  const total = Math.max(1, counts.Confirmed + counts.Hypothesis + counts.Unverified);
+  const pConf = ((counts.Confirmed / total) * 100).toFixed(1);
+  const pHyp = ((counts.Hypothesis / total) * 100).toFixed(1);
+  const pUnv = ((counts.Unverified / total) * 100).toFixed(1);
+  const visibleThemes = plate ? themes.slice(0, 3) : themes;
+  const riskClass = overclaimRisk === "High" ? "is-danger" : overclaimRisk === "Elevated" ? "is-warn" : overclaimRisk === "Low" ? "is-calm" : "";
+
+  return `<section class="canvas viewer-viewport diagram-viewport ${plate ? "is-plate-mode" : ""}" aria-label="Interactive evidence boundary and research matrix">
+    <div class="diagram-renderer evidence-stage" data-renderer="researcher-evidence-stage">
+      ${plate ? "" : `<header class="diagram-head">
+        <div class="stage-hud-left" data-stage-hud>
+          <div class="viewer-renderer-label">Youth Field Study</div>
+          <div class="stage-spec-tag" data-stage-spec>
+            <strong>${escapeHTML(method.label)}</strong>
+            <span>${escapeHTML(RES_SYNTHESIS[source.synthesis].label)} · ${escapeHTML(RES_SCOPE[source.scope].label)}</span>
+          </div>
+          ${renderStagePreviewToggle("Field study preview source")}
+        </div>
+        <span class="diagram-status-tag ${ev.remaining < 0 ? "is-danger" : ""}">${ev.cost}/100u · ${ev.remaining < 0 ? `Over by ${Math.abs(ev.remaining)}u` : `${ev.remaining}u left`}</span>
+      </header>`}
+      <div class="evidence-summary">
+        <div class="evidence-counts">
+          <span class="ev-stat is-confirmed"><b>${counts.Confirmed}</b> Confirmed</span>
+          <span class="ev-stat is-hypothesis"><b>${counts.Hypothesis}</b> Hypothesis</span>
+          <span class="ev-stat is-unverified"><b>${counts.Unverified}</b> Unverified</span>
+        </div>
+        <div class="evidence-bar" aria-label="${counts.Confirmed} confirmed, ${counts.Hypothesis} hypothesis, ${counts.Unverified} unverified inquiry themes">
+          <span class="ev-seg is-confirmed" style="width:${pConf}%"></span>
+          <span class="ev-seg is-hypothesis" style="width:${pHyp}%"></span>
+          <span class="ev-seg is-unverified" style="width:${pUnv}%"></span>
+        </div>
+      </div>
+      <div class="evidence-matrix" role="table" aria-label="Career Image vs Career Reality evidence boundaries">
+        ${visibleThemes.map((row) => `<div class="evidence-row" role="row">
+          <div class="evidence-claim" role="cell">
+            <strong>${escapeHTML(row.claim)}</strong>
+            ${plate ? "" : `<small>${escapeHTML(row.basis)}</small>`}
+          </div>
+          <span class="evidence-badge is-${row.status.toLowerCase()}" role="cell">${row.status}</span>
+        </div>`).join("")}
+      </div>
+      ${plate ? "" : `<aside class="overclaim-banner ${riskClass}" aria-label="Over-claiming risk notice">
+        <div class="overclaim-head">
+          <span>Over-claiming guardrail</span>
+          <strong>Risk: ${escapeHTML(overclaimRisk)}</strong>
+        </div>
+        <p>${escapeHTML(overclaimReason)}</p>
+      </aside>`}
+    </div>
+  </section>`;
+}
+
+function careerStagePlate() {
+  const cid = activeCareerId();
+  if (cid === "engineer") return engineerStageMarkup(state, { plate: true });
+  if (cid === "researcher") return researcherStageMarkup(state, { plate: true });
+  return viewer({ plate: true });
+}
+
 function briefView() {
-  const evaluation = evaluateDesign(state);
+  const cid = activeCareerId();
+  const cfg = CAREER_CONFIG[cid];
+  const evaluation = evaluateCareer(cid, state);
   const over = evaluation.remaining < 0;
+
+  let setupMarkup = "";
+  let plateSubtitle = "";
+  if (cid === "engineer") {
+    plateSubtitle = ENG_ARCHITECTURES[state.architecture].label;
+    setupMarkup = `
+      <fieldset class="ctrl-group">
+        <legend><span>Starting architecture</span><em>Highest resource impact</em></legend>
+        <div class="material-cards">${Object.entries(ENG_ARCHITECTURES).map(([key, item]) => `<button type="button" class="mat-btn ${state.architecture === key ? "is-selected" : ""}" data-action="choose" data-field="architecture" data-value="${key}" aria-pressed="${state.architecture === key}">
+          <div class="mat-btn-head"><span class="mat-btn-title"><strong>${escapeHTML(item.label)}</strong></span><span>+${item.cost}u</span></div>
+          <div class="mat-btn-meta"><span>${escapeHTML(item.note)}</span></div>
+        </button>`).join("")}</div>
+      </fieldset>
+      <fieldset class="ctrl-group">
+        <legend><span>Starting reliability</span><em>Verification baseline</em></legend>
+        <div class="cost-row">${Object.entries(ENG_RELIABILITY).map(([key, item]) => `<button type="button" class="cost-chip ${state.reliability === key ? "is-selected" : ""}" data-action="choose" data-field="reliability" data-value="${key}" aria-pressed="${state.reliability === key}"><span>${escapeHTML(item.label)}</span><em>+${item.cost}u</em></button>`).join("")}</div>
+      </fieldset>`;
+  } else if (cid === "researcher") {
+    plateSubtitle = RES_METHODS[state.method].label;
+    setupMarkup = `
+      <fieldset class="ctrl-group">
+        <legend><span>Starting primary method</span><em>Highest fieldwork impact</em></legend>
+        <div class="material-cards">${Object.entries(RES_METHODS).map(([key, item]) => `<button type="button" class="mat-btn ${state.method === key ? "is-selected" : ""}" data-action="choose" data-field="method" data-value="${key}" aria-pressed="${state.method === key}">
+          <div class="mat-btn-head"><span class="mat-btn-title"><strong>${escapeHTML(item.label)}</strong></span><span>+${item.cost}u</span></div>
+          <div class="mat-btn-meta"><span>${escapeHTML(item.note)}</span></div>
+        </button>`).join("")}</div>
+      </fieldset>
+      <fieldset class="ctrl-group">
+        <legend><span>Starting participant scope</span><em>Cohort breadth</em></legend>
+        <div class="cost-row">${Object.entries(RES_SCOPE).map(([key, item]) => `<button type="button" class="cost-chip ${state.scope === key ? "is-selected" : ""}" data-action="choose" data-field="scope" data-value="${key}" aria-pressed="${state.scope === key}"><span>${escapeHTML(item.label)}</span><em>+${item.cost}u</em></button>`).join("")}</div>
+      </fieldset>`;
+  } else {
+    plateSubtitle = DIRECTIONS[state.direction].label;
+    setupMarkup = `
+      <fieldset class="ctrl-group">
+        <legend><span>Starting direction</span><em>Visual stance</em></legend>
+        <div class="dir-cards">${Object.entries(DIRECTIONS).map(([key, item]) => `<button type="button" class="dir-btn ${state.direction === key ? "is-selected" : ""}" data-action="choose" data-field="direction" data-value="${key}" aria-pressed="${state.direction === key}">
+          <i class="dir-dot" style="--sw:${item.color}" aria-hidden="true"></i>
+          <span><b>${escapeHTML(item.label)}</b><small>${escapeHTML(item.description)}</small></span>
+        </button>`).join("")}</div>
+      </fieldset>
+      <fieldset class="ctrl-group">
+        <legend><span>Starting material</span><em>Sampling trade-off</em></legend>
+        <div class="material-cards">${Object.entries(MATERIALS).map(([key, item]) => `<button type="button" class="mat-btn ${state.material === key ? "is-selected" : ""}" data-action="choose" data-field="material" data-value="${key}" aria-pressed="${state.material === key}">
+          <div class="mat-btn-head"><span class="mat-btn-title"><i class="mat-swatch is-${key}" aria-hidden="true"></i><strong>${escapeHTML(item.label)}</strong></span><span>+${item.cost}u</span></div>
+          <div class="mat-btn-meta"><span>${escapeHTML(briefMaterialNotes[key])}</span></div>
+        </button>`).join("")}</div>
+      </fieldset>`;
+  }
+
   return `<section class="brief-stage" aria-label="Project brief and initial setup">
     <div class="brief-copy">
-      <p class="eyebrow">Project brief</p>
-      <h1>Neo-traditional concept capsule</h1>
-      <p class="brief-lead">Shape one layered neo-traditional silhouette balancing structural drape, modular details, and a hard 100-unit prototype budget.</p>
+      <p class="eyebrow">${escapeHTML(cfg.brief.eyebrow)}</p>
+      <h1>${escapeHTML(cfg.brief.title)}</h1>
+      <p class="brief-lead">${escapeHTML(cfg.brief.lead)}</p>
       <dl class="brief-facts">
-        <div><dt>Target user</dt><dd>${escapeHTML(brief.audience)}</dd></div>
-        <div><dt>Design need</dt><dd>${escapeHTML(brief.need)}</dd></div>
-        <div><dt>Budget ceiling</dt><dd>100 prototype units (hard gate)</dd></div>
-        <div><dt>Rule scope</dt><dd>Deterministic simulation rules, not industry pricing</dd></div>
+        <div><dt>${escapeHTML(cfg.brief.targetLabel)}</dt><dd>${escapeHTML(cfg.brief.targetValue)}</dd></div>
+        <div><dt>${escapeHTML(cfg.brief.needLabel)}</dt><dd>${escapeHTML(cfg.brief.needValue)}</dd></div>
+        <div><dt>Constraint gate</dt><dd>${escapeHTML(cfg.brief.ceiling)}</dd></div>
+        <div><dt>Rule scope</dt><dd>${escapeHTML(cfg.brief.scope)}</dd></div>
       </dl>
-      <div class="brief-setup">
-        <fieldset class="ctrl-group">
-          <legend><span>Starting direction</span><em>Visual stance</em></legend>
-          <div class="dir-cards">${Object.entries(DIRECTIONS).map(([key, item]) => `<button type="button" class="dir-btn ${state.direction === key ? "is-selected" : ""}" data-action="choose" data-field="direction" data-value="${key}" aria-pressed="${state.direction === key}">
-            <i class="dir-dot" style="--sw:${item.color}" aria-hidden="true"></i>
-            <span><b>${escapeHTML(item.label)}</b><small>${escapeHTML(item.description)}</small></span>
-          </button>`).join("")}</div>
-        </fieldset>
-        <fieldset class="ctrl-group">
-          <legend><span>Starting material</span><em>Budget trade-off</em></legend>
-          <div class="material-cards">${Object.entries(MATERIALS).map(([key, item]) => `<button type="button" class="mat-btn ${state.material === key ? "is-selected" : ""}" data-action="choose" data-field="material" data-value="${key}" aria-pressed="${state.material === key}">
-            <div class="mat-btn-head"><span class="mat-btn-title"><i class="mat-swatch is-${key}" aria-hidden="true"></i><strong>${escapeHTML(item.label)}</strong></span><span>+${item.cost}u</span></div>
-            <div class="mat-btn-meta"><span>${escapeHTML(briefMaterialNotes[key])}</span></div>
-          </button>`).join("")}</div>
-        </fieldset>
-      </div>
+      <div class="brief-setup">${setupMarkup}</div>
       <footer class="brief-actions">
-        <span class="brief-save-hint">${state.saveUnavailable ? "Local storage unavailable" : "Progress stays in this browser"}</span>
-        <button type="button" class="button primary" data-action="enter-studio">${state.acceptedBrief ? "Return to 3D studio →" : "Enter 3D studio →"}</button>
+        <span class="brief-save-hint">${store.saveUnavailable ? "Local storage unavailable" : "Progress stays in this browser"}</span>
+        <button type="button" class="button primary" data-action="enter-studio">${state.acceptedBrief ? cfg.brief.returnCta : cfg.brief.enterCta}</button>
       </footer>
     </div>
     <aside class="brief-plate" aria-label="Live concept specification plate">
-      <div class="plate-head"><span>Spec sheet · Look 01</span><span>${escapeHTML(DIRECTIONS[state.direction].label)}</span></div>
+      <div class="plate-head"><span>${escapeHTML(cfg.brief.plateTitle)}</span><span>${escapeHTML(plateSubtitle)}</span></div>
       <div class="plate-figure">
-        <div class="plate-index" aria-hidden="true">01</div>
+        <div class="plate-index" aria-hidden="true">${CAREER_CATALOG[cid].index}</div>
         <div class="plate-crosshair" aria-hidden="true"></div>
-        ${viewer({ plate: true })}
+        ${careerStagePlate()}
       </div>
       <div class="plate-metrics">
         <div class="plate-budget-row ${over ? "is-pressure" : ""}">
-          <span>Starting cost</span>
+          <span>${escapeHTML(cfg.constraintLabel)}</span>
           <strong>${evaluation.cost}<small>/100u</small></strong>
         </div>
         ${segmentedBudgetBar(state)}
-        <p class="plate-status ${over ? "is-danger-text" : ""}">${over ? `Starts ${Math.abs(evaluation.remaining)}u over budget — resolve this constraint in the 3D studio` : `${evaluation.remaining}u headroom available for studio details`}</p>
+        <p class="plate-status ${over ? "is-danger-text" : ""}">${over ? `Starts ${Math.abs(evaluation.remaining)}u over ${escapeHTML(cfg.constraintLabel.toLowerCase())} — resolve this constraint in the ${escapeHTML(cfg.brief.studioLabel)}` : `${evaluation.remaining}u headroom within ${escapeHTML(cfg.constraintLabel.toLowerCase())}`}</p>
       </div>
     </aside>
   </section>`;
@@ -1231,10 +1875,11 @@ function briefView() {
 
 function dockBudgetHeader(evaluation) {
   const over = evaluation.remaining < 0;
-  const remainingLabel = over ? `${lockIcon}<span>Locked · ${Math.abs(evaluation.remaining)}u over</span>` : `<span>Within budget · ${evaluation.remaining}u left</span>`;
-  return `<section class="dock-telemetry ${over ? "is-pressure" : ""}" aria-label="Live budget gate">
+  const label = CAREER_CONFIG[activeCareerId()].constraintLabel;
+  const remainingLabel = over ? `${lockIcon}<span>Locked · ${Math.abs(evaluation.remaining)}u over</span>` : `<span>Within limit · ${evaluation.remaining}u left</span>`;
+  return `<section class="dock-telemetry ${over ? "is-pressure" : ""}" aria-label="Constraint Gate — ${escapeHTML(label)}">
     <div class="telemetry-top">
-      <div class="telemetry-cost"><strong>${evaluation.cost}</strong><small>/ 100u</small></div>
+      <div class="telemetry-cost"><strong>${evaluation.cost}</strong><small>/ 100u · ${escapeHTML(label)}</small></div>
       <span class="telemetry-pill">${remainingLabel}</span>
     </div>
     ${segmentedBudgetBar(state)}
@@ -1243,10 +1888,80 @@ function dockBudgetHeader(evaluation) {
 }
 
 function controls(evaluation) {
+  const cid = activeCareerId();
   const signal = signals(evaluation);
+
+  if (cid === "engineer") {
+    return `<section class="controls-panel" aria-label="${escapeHTML(CAREER_CONFIG.engineer.studioAria)}">
+      <fieldset class="ctrl-group">
+        <legend><span>Architecture</span><em>Highest capacity impact</em></legend>
+        <div class="material-cards">${Object.entries(ENG_ARCHITECTURES).map(([key, item]) => `<button type="button" class="mat-btn ${state.architecture === key ? "is-selected" : ""}" data-action="choose" data-field="architecture" data-value="${key}" aria-pressed="${state.architecture === key}">
+          <div class="mat-btn-head"><span class="mat-btn-title"><strong>${escapeHTML(item.label)}</strong></span><span>+${item.cost}u</span></div>
+          <div class="mat-btn-meta"><span>${escapeHTML(item.note)}</span></div>
+        </button>`).join("")}</div>
+      </fieldset>
+      <fieldset class="ctrl-group">
+        <legend><span>Core modules</span><em>Multi-select</em></legend>
+        <div class="detail-list">${Object.entries(ENG_MODULES).map(([key, item]) => {
+          const active = (state.modules || []).includes(key);
+          return `<button type="button" class="detail-row ${active ? "is-selected" : ""}" data-action="detail" data-value="${key}" aria-pressed="${active}">
+            <span class="detail-check" aria-hidden="true">${active ? checkIcon : ""}</span>
+            <span class="detail-copy"><span class="detail-name">${escapeHTML(item.label)}</span><small class="detail-sub">${escapeHTML(item.sub)}</small></span>
+            <em class="detail-cost">+${item.cost}u</em>
+          </button>`;
+        }).join("")}</div>
+      </fieldset>
+      <fieldset class="ctrl-group">
+        <legend><span>Reliability &amp; QA</span><em>Verification gate</em></legend>
+        <div class="cost-row">${Object.entries(ENG_RELIABILITY).map(([key, item]) => `<button type="button" class="cost-chip ${state.reliability === key ? "is-selected" : ""}" data-action="choose" data-field="reliability" data-value="${key}" aria-pressed="${state.reliability === key}"><span>${escapeHTML(item.label)}</span><em>+${item.cost}u</em></button>`).join("")}</div>
+      </fieldset>
+      <fieldset class="ctrl-group">
+        <legend><span>Deployment strategy</span><em>Release blast radius</em></legend>
+        <div class="cost-row">${Object.entries(ENG_DEPLOYMENT).map(([key, item]) => `<button type="button" class="cost-chip ${state.deployment === key ? "is-selected" : ""}" data-action="choose" data-field="deployment" data-value="${key}" aria-pressed="${state.deployment === key}"><span>${escapeHTML(item.label)}</span><em>+${item.cost}u</em></button>`).join("")}</div>
+      </fieldset>
+      <p class="live-summary">${escapeHTML(signal.direction)} · ${escapeHTML(signal.use)}</p>
+      ${draftComparison({ compact: true })}
+      <p class="rule-explanation">${escapeHTML(contributors())}. Prototype simulation rules; not production telemetry.</p>
+    </section>`;
+  }
+
+  if (cid === "researcher") {
+    return `<section class="controls-panel" aria-label="${escapeHTML(CAREER_CONFIG.researcher.studioAria)}">
+      <fieldset class="ctrl-group">
+        <legend><span>Primary method</span><em>Highest bandwidth impact</em></legend>
+        <div class="material-cards">${Object.entries(RES_METHODS).map(([key, item]) => `<button type="button" class="mat-btn ${state.method === key ? "is-selected" : ""}" data-action="choose" data-field="method" data-value="${key}" aria-pressed="${state.method === key}">
+          <div class="mat-btn-head"><span class="mat-btn-title"><strong>${escapeHTML(item.label)}</strong></span><span>+${item.cost}u</span></div>
+          <div class="mat-btn-meta"><span>${escapeHTML(item.note)}</span></div>
+        </button>`).join("")}</div>
+      </fieldset>
+      <fieldset class="ctrl-group">
+        <legend><span>Field depth</span><em>Multi-select</em></legend>
+        <div class="detail-list">${Object.entries(RES_DEPTH).map(([key, item]) => {
+          const active = (state.depth || []).includes(key);
+          return `<button type="button" class="detail-row ${active ? "is-selected" : ""}" data-action="detail" data-value="${key}" aria-pressed="${active}">
+            <span class="detail-check" aria-hidden="true">${active ? checkIcon : ""}</span>
+            <span class="detail-copy"><span class="detail-name">${escapeHTML(item.label)}</span><small class="detail-sub">${escapeHTML(item.sub)}</small></span>
+            <em class="detail-cost">+${item.cost}u</em>
+          </button>`;
+        }).join("")}</div>
+      </fieldset>
+      <fieldset class="ctrl-group">
+        <legend><span>Synthesis rigor</span><em>Bias control</em></legend>
+        <div class="cost-row">${Object.entries(RES_SYNTHESIS).map(([key, item]) => `<button type="button" class="cost-chip ${state.synthesis === key ? "is-selected" : ""}" data-action="choose" data-field="synthesis" data-value="${key}" aria-pressed="${state.synthesis === key}"><span>${escapeHTML(item.label)}</span><em>+${item.cost}u</em></button>`).join("")}</div>
+      </fieldset>
+      <fieldset class="ctrl-group">
+        <legend><span>Participant scope</span><em>Sampling frame</em></legend>
+        <div class="cost-row">${Object.entries(RES_SCOPE).map(([key, item]) => `<button type="button" class="cost-chip ${state.scope === key ? "is-selected" : ""}" data-action="choose" data-field="scope" data-value="${key}" aria-pressed="${state.scope === key}"><span>${escapeHTML(item.label)}</span><em>+${item.cost}u</em></button>`).join("")}</div>
+      </fieldset>
+      <p class="live-summary">${escapeHTML(signal.direction)} · ${escapeHTML(signal.use)}</p>
+      ${draftComparison({ compact: true })}
+      <p class="rule-explanation">${escapeHTML(contributors())}. Prototype simulation rules; no unverified industry statistics.</p>
+    </section>`;
+  }
+
   return `<section class="controls-panel" aria-label="Garment design controls">
     <fieldset class="ctrl-group">
-      <legend><span>Material</span><em>Highest budget impact</em></legend>
+      <legend><span>Material</span><em>Highest sampling impact</em></legend>
       <div class="material-cards">${Object.entries(MATERIALS).map(([key, item]) => `<button type="button" class="mat-btn ${state.material === key ? "is-selected" : ""}" data-action="choose" data-field="material" data-value="${key}" aria-pressed="${state.material === key}">
         <div class="mat-btn-head"><span class="mat-btn-title"><i class="mat-swatch is-${key}" aria-hidden="true"></i><strong>${escapeHTML(item.label)}</strong></span><span>+${item.cost}u</span></div>
         <div class="mat-btn-meta"><span>${escapeHTML(briefMaterialNotes[key])}</span></div>
@@ -1280,23 +1995,42 @@ function controls(evaluation) {
     </fieldset>
     <p class="live-summary">${escapeHTML(signal.direction)} · ${escapeHTML(signal.use)}</p>
     ${draftComparison({ compact: true })}
-    <p class="rule-explanation">${escapeHTML(contributors())}. Deterministic prototype rules; not production estimates.</p>
+    <p class="rule-explanation">${escapeHTML(contributors())}. Prototype simulation rules; not production estimates.</p>
   </section>`;
 }
 
 function draftComparison({ compact = false } = {}) {
+  const cid = activeCareerId();
   const submitted = latestSubmission();
-  if (!submitted || sameDesign(submitted, state)) return "";
-  const current = evaluateDesign(state), submittedEvaluation = evaluateDesign(submitted);
-  const rows = [
-    ["Direction", DIRECTIONS[submitted.direction].label, DIRECTIONS[state.direction].label],
-    ["Material", MATERIALS[submitted.material].label, MATERIALS[state.material].label],
-    ["Silhouette", SILHOUETTES[submitted.silhouette].label, SILHOUETTES[state.silhouette].label],
-    ["Palette", PALETTES[submitted.palette].label, PALETTES[state.palette].label],
-    ["Details", submitted.details.length ? submitted.details.map((key) => DETAILS[key].label).join(", ") : "None", state.details.length ? state.details.map((key) => DETAILS[key].label).join(", ") : "None"],
-  ];
+  if (!submitted || sameDesign(submitted, state, cid)) return "";
+  const current = evaluateCareer(cid, state);
+  const submittedEvaluation = evaluateCareer(cid, submitted);
+  let rows;
+  if (cid === "engineer") {
+    rows = [
+      ["Architecture", ENG_ARCHITECTURES[submitted.architecture].label, ENG_ARCHITECTURES[state.architecture].label],
+      ["Modules", (submitted.modules || []).length ? submitted.modules.map((k) => ENG_MODULES[k].label).join(", ") : "None", (state.modules || []).length ? state.modules.map((k) => ENG_MODULES[k].label).join(", ") : "None"],
+      ["Reliability", ENG_RELIABILITY[submitted.reliability].label, ENG_RELIABILITY[state.reliability].label],
+      ["Deployment", ENG_DEPLOYMENT[submitted.deployment].label, ENG_DEPLOYMENT[state.deployment].label],
+    ];
+  } else if (cid === "researcher") {
+    rows = [
+      ["Method", RES_METHODS[submitted.method].label, RES_METHODS[state.method].label],
+      ["Field depth", (submitted.depth || []).length ? submitted.depth.map((k) => RES_DEPTH[k].label).join(", ") : "None", (state.depth || []).length ? state.depth.map((k) => RES_DEPTH[k].label).join(", ") : "None"],
+      ["Synthesis", RES_SYNTHESIS[submitted.synthesis].label, RES_SYNTHESIS[state.synthesis].label],
+      ["Scope", RES_SCOPE[submitted.scope].label, RES_SCOPE[state.scope].label],
+    ];
+  } else {
+    rows = [
+      ["Direction", DIRECTIONS[submitted.direction].label, DIRECTIONS[state.direction].label],
+      ["Material", MATERIALS[submitted.material].label, MATERIALS[state.material].label],
+      ["Silhouette", SILHOUETTES[submitted.silhouette].label, SILHOUETTES[state.silhouette].label],
+      ["Palette", PALETTES[submitted.palette].label, PALETTES[state.palette].label],
+      ["Details", submitted.details.length ? submitted.details.map((key) => DETAILS[key].label).join(", ") : "None", state.details.length ? state.details.map((key) => DETAILS[key].label).join(", ") : "None"],
+    ];
+  }
   const delta = current.cost - submittedEvaluation.cost;
-  return `<section class="draft-compare ${compact ? "is-compact" : ""}" aria-label="Last submitted design compared with current draft">
+  return `<section class="draft-compare ${compact ? "is-compact" : ""}" aria-label="Last submitted plan compared with current draft">
     <div class="draft-compare-copy">
       <div class="draft-compare-head"><span class="eyebrow">Revision delta</span><strong>${submittedEvaluation.cost}u → ${current.cost}u (${delta >= 0 ? "+" : ""}${delta}u)</strong></div>
       <dl class="change-rows">${rows.map(([name, before, after]) => `<div class="${before === after ? "is-unchanged" : "is-changed"}"><dt>${name}</dt><dd>${escapeHTML(before)} <b>→</b> ${escapeHTML(after)}</dd></div>`).join("")}</dl>
@@ -1307,18 +2041,13 @@ function draftComparison({ compact = false } = {}) {
 
 function stageHudMarkup() {
   const source = activeDesignSource();
-  const submitted = latestSubmission();
-  const showToggle = state.activePanel === "review" && submitted && !sameDesign(submitted, state);
   const activeLook = MODEL_ASSETS.looks.find((look) => look.id === state.selectedLook) || MODEL_ASSETS.looks[0];
   return `<div class="viewer-renderer-label" data-viewer-asset-label>${escapeHTML(activeLook.label)}</div>
     <div class="stage-spec-tag" data-stage-spec>
       <strong>${escapeHTML(DIRECTIONS[source.direction].label)}</strong>
       <span>${escapeHTML(MATERIALS[source.material].label)} · ${escapeHTML(SILHOUETTES[source.silhouette].label)} · ${escapeHTML(PALETTES[source.palette].label)}</span>
     </div>
-    ${showToggle ? `<div class="stage-preview-toggle" role="group" aria-label="3D preview source">
-      <button type="button" class="stage-toggle-btn ${reviewPreviewMode === "submitted" ? "is-selected" : ""}" data-ui="preview-submitted" aria-pressed="${reviewPreviewMode === "submitted"}">Submitted look</button>
-      <button type="button" class="stage-toggle-btn ${reviewPreviewMode === "draft" ? "is-selected" : ""}" data-ui="preview-draft" aria-pressed="${reviewPreviewMode === "draft"}">Current draft</button>
-    </div>` : ""}`;
+    ${renderStagePreviewToggle("3D preview source")}`;
 }
 
 function viewer({ plate = false } = {}) {
@@ -1346,6 +2075,14 @@ function viewer({ plate = false } = {}) {
 }
 
 function syncStageOverlay() {
+  const cid = activeCareerId();
+  if (cid === "engineer" || cid === "researcher") {
+    const slot = document.querySelector(".workbench-grid .diagram-viewport");
+    if (slot) {
+      slot.outerHTML = cid === "engineer" ? engineerStageMarkup(activeDesignSource()) : researcherStageMarkup(activeDesignSource());
+    }
+    return;
+  }
   const hud = document.querySelector("[data-stage-hud]");
   if (hud) hud.innerHTML = stageHudMarkup();
   const fallbackNote = document.querySelector(".viewer-fallback-note");
@@ -1353,22 +2090,30 @@ function syncStageOverlay() {
 }
 
 function workbench() {
+  const cid = activeCareerId();
   if (state.activePanel === "brief") return briefView();
   if (state.activePanel === "reflect" && latestCanReflect()) {
     return `<section class="journal-shell" id="workbench">${reflection()}</section>`;
   }
 
-  const evaluation = evaluateDesign(state), overBy = Math.abs(evaluation.remaining);
+  const evaluation = evaluateCareer(cid, state);
+  const overBy = Math.abs(evaluation.remaining);
   const reviewMode = state.activePanel === "review" && latestSubmission();
-  const savedState = state.saveUnavailable ? "Saving unavailable" : state.submissions.length ? `${state.submissions.length} review${state.submissions.length === 1 ? "" : "s"} saved` : "Draft saved locally";
+  const savedState = store.saveUnavailable ? "Saving unavailable" : state.submissions.length ? `${state.submissions.length} review${state.submissions.length === 1 ? "" : "s"} saved` : "Draft saved locally";
   const dockFooter = reviewMode
     ? `<footer class="submission-bar review-action-bar"><div class="review-action-meta"><span class="action-state">Trade-off review</span><span>Compare or revise in studio</span></div><div class="review-action-buttons"><button type="button" class="button quiet" data-action="studio">← Revise in studio</button>${latestCanReflect() ? '<button type="button" class="button primary" data-action="reflect">Continue to reflection →</button>' : ""}</div></footer>`
-    : `<footer class="submission-bar ${evaluation.canSubmit ? "" : "is-blocked"}"><div><span class="action-state">${evaluation.canSubmit ? "Ready to submit" : "Budget limit exceeded"}</span><p ${evaluation.canSubmit ? "" : 'id="submission-blocked-note"'}>${evaluation.canSubmit ? savedState : `Reduce by ${overBy}u to enable review`}</p></div><button type="button" class="button primary" data-action="submit" ${evaluation.canSubmit ? "" : 'disabled aria-describedby="submission-blocked-note"'}>${evaluation.canSubmit ? state.submissions.length ? "Submit revision →" : "Submit for review →" : `${lockIcon}<span>Submission blocked</span>`}</button></footer>`;
+    : `<footer class="submission-bar ${evaluation.canSubmit ? "" : "is-blocked"}"><div><span class="action-state">${evaluation.canSubmit ? "Ready to submit" : "Resource limit exceeded"}</span><p ${evaluation.canSubmit ? "" : 'id="submission-blocked-note"'}>${evaluation.canSubmit ? savedState : `Reduce by ${overBy}u to clear Constraint Gate`}</p></div><button type="button" class="button primary" data-action="submit" ${evaluation.canSubmit ? "" : 'disabled aria-describedby="submission-blocked-note"'}>${evaluation.canSubmit ? state.submissions.length ? "Submit revision →" : "Submit for review →" : `${lockIcon}<span>Submission blocked</span>`}</button></footer>`;
+
+  const stageMarkup = cid === "engineer"
+    ? engineerStageMarkup(activeDesignSource())
+    : cid === "researcher"
+      ? researcherStageMarkup(activeDesignSource())
+      : viewer();
 
   return `<section class="workbench ${reviewMode ? "is-review-mode" : ""}" id="workbench">
     <div class="workbench-grid">
-      ${viewer()}
-      <aside class="studio-dock" aria-label="${reviewMode ? "Submitted concept review" : "Design studio inspector"}">
+      ${stageMarkup}
+      <aside class="studio-dock" aria-label="${reviewMode ? "Submitted review" : CAREER_CONFIG[cid].studioAria}">
         ${reviewMode ? "" : dockBudgetHeader(evaluation)}
         <div class="studio-tools">${reviewMode ? review() : controls(evaluation)}</div>
         ${dockFooter}
@@ -1379,64 +2124,106 @@ function workbench() {
 
 function history() {
   if (state.submissions.length < 2) return "";
-  return `<section class="history-section" aria-label="Revision log"><p class="eyebrow">Revision log</p><ol class="history-list">${state.submissions.map((entry, index) => `<li><span>Review ${index + 1}</span><strong>${entry.cost} / 100u</strong><p>${escapeHTML((entry.changes || ["Submitted concept"]).join(" · "))}</p></li>`).join("")}</ol></section>`;
+  return `<section class="history-section" aria-label="Revision log"><p class="eyebrow">Revision log</p><ol class="history-list">${state.submissions.map((entry, index) => `<li><span>Review ${index + 1}</span><strong>${entry.cost} / 100u</strong><p>${escapeHTML((entry.changes || ["Submitted plan"]).join(" · "))}</p></li>`).join("")}</ol></section>`;
 }
 function comparison() {
   if (state.submissions.length < 2) return "";
-  const before = state.submissions.at(-2), after = state.submissions.at(-1), changes = describeChanges(before, after);
+  const before = state.submissions.at(-2), after = state.submissions.at(-1), changes = describeCareerChanges(activeCareerId(), before, after);
   return `<section class="compare"><div class="section-heading"><div><p class="eyebrow">Iteration comparison</p><h3>Review ${state.submissions.length - 1} → Review ${state.submissions.length}</h3></div><p>${escapeHTML(changes.join(" · "))}</p></div><div class="compare-grid"><article><span>Earlier submission</span><div class="compare-figure">${lookPreviewFigure(before, { compact: true })}</div><p>${before.cost} / 100u</p></article><article><span>Latest submission</span><div class="compare-figure">${lookPreviewFigure(after, { compact: true })}</div><p>${after.cost} / 100u</p></article></div></section>`;
 }
 
 function review() {
+  const cid = activeCareerId();
   const submitted = latestSubmission();
-  const evaluation = evaluateDesign(submitted || state);
-  const changed = submitted && !sameDesign(submitted, state);
-  const labels = ["Production headroom", "Direction alignment", "Everyday wearability"];
-  const snapshot = [
-    ["Direction", DIRECTIONS[submitted.direction].label],
-    ["Silhouette", SILHOUETTES[submitted.silhouette].label],
-    ["Material", MATERIALS[submitted.material].label],
-    ["Colorway", PALETTES[submitted.palette].label],
-    ["Details", submitted.details.length ? submitted.details.map((key) => DETAILS[key].label).join(", ") : "None"],
-  ];
-  return `<section class="review-inspector" id="review" aria-label="Submitted concept review">
+  const evaluation = evaluateCareer(cid, submitted || state);
+  const changed = submitted && !sameDesign(submitted, state, cid);
+  const labels = CAREER_CONFIG[cid].reviewLabels;
+  const meterNames = evaluation.meterLabels || ["Coherence", "Utility", "Finish"];
+
+  let snapshot;
+  if (cid === "engineer") {
+    snapshot = [
+      ["Architecture", ENG_ARCHITECTURES[submitted.architecture].label],
+      ["Modules", (submitted.modules || []).length ? submitted.modules.map((k) => ENG_MODULES[k].label).join(", ") : "None"],
+      ["Reliability", ENG_RELIABILITY[submitted.reliability].label],
+      ["Deployment", ENG_DEPLOYMENT[submitted.deployment].label],
+      ["Ops load", `${evaluation.opsComplexity}/5`],
+    ];
+  } else if (cid === "researcher") {
+    snapshot = [
+      ["Method", RES_METHODS[submitted.method].label],
+      ["Field depth", (submitted.depth || []).length ? submitted.depth.map((k) => RES_DEPTH[k].label).join(", ") : "None"],
+      ["Synthesis", RES_SYNTHESIS[submitted.synthesis].label],
+      ["Scope", RES_SCOPE[submitted.scope].label],
+      ["Over-claim risk", evaluation.matrix.overclaimRisk],
+    ];
+  } else {
+    snapshot = [
+      ["Direction", DIRECTIONS[submitted.direction].label],
+      ["Silhouette", SILHOUETTES[submitted.silhouette].label],
+      ["Material", MATERIALS[submitted.material].label],
+      ["Colorway", PALETTES[submitted.palette].label],
+      ["Details", submitted.details.length ? submitted.details.map((key) => DETAILS[key].label).join(", ") : "None"],
+    ];
+  }
+
+  return `<section class="review-inspector" id="review" aria-label="Submitted trade-off review">
     <header class="review-inspector-heading">
       <div><p class="eyebrow">Trade-off review</p><h2>Trade-off critique</h2></div>
       <span class="review-badge">Review ${state.submissions.length}</span>
     </header>
-    <section class="review-scorecard" aria-label="Submitted concept scorecard">
+    <section class="review-scorecard" aria-label="Submitted trade-off summary">
       <div class="review-cost-hero">
-        <span>Submitted cost</span>
+        <span>${escapeHTML(CAREER_CONFIG[cid].constraintLabel)}</span>
         <strong>${evaluation.cost}<small>/100u</small></strong>
         <em>${evaluation.remaining >= 0 ? `${evaluation.remaining}u headroom` : `${Math.abs(evaluation.remaining)}u over`}</em>
       </div>
       <div class="review-meters">
-        <div><span>Coherence</span>${meterBars(evaluation.coherence)}<b>${evaluation.coherence}/5</b></div>
-        <div><span>Utility</span>${meterBars(evaluation.practicality)}<b>${evaluation.practicality}/5</b></div>
-        <div><span>Finish</span>${meterBars(evaluation.appearance)}<b>${evaluation.appearance}/5</b></div>
+        <div><span>${escapeHTML(meterNames[0])}</span>${meterBars(evaluation.coherence)}<b>${evaluation.coherence}/5</b></div>
+        <div><span>${escapeHTML(meterNames[1])}</span>${meterBars(evaluation.practicality)}<b>${evaluation.practicality}/5</b></div>
+        <div><span>${escapeHTML(meterNames[2])}</span>${meterBars(evaluation.appearance)}<b>${evaluation.appearance}/5</b></div>
       </div>
     </section>
     <dl class="review-snapshot">${snapshot.map(([label, value]) => `<div><dt>${label}</dt><dd>${escapeHTML(value)}</dd></div>`).join("")}</dl>
-    <section class="review-feedback" aria-label="Trade-off feedback">${evaluation.feedback.map((item, index) => `<article><span>${labels[index] || "Trade-off"}</span><strong>${escapeHTML(item.title)}</strong><p>${escapeHTML(item.body)}</p><small>Consider → ${escapeHTML(item.action)}</small></article>`).join("")}</section>
+    <section class="review-feedback" aria-label="Trade-off feedback">${evaluation.feedback.map((item, index) => `<article><span>${escapeHTML(labels[index] || "Trade-off")}</span><strong>${escapeHTML(item.title)}</strong><p>${escapeHTML(item.body)}</p><small>Consider → ${escapeHTML(item.action)}</small></article>`).join("")}</section>
     ${comparison()}
     ${history()}
-    ${changed ? `<div class="review-draft-comparison">${draftComparison({ compact: true })}<p class="review-current-note">Your studio draft differs from this submission — use the 3D stage toggle to compare both.</p></div>` : '<p class="review-current-note">Studio draft matches this submitted snapshot.</p>'}
-    <p class="simulation-note">Deterministic prototype rules; not a judgment of design quality or career fit.</p>
+    ${changed ? `<div class="review-draft-comparison">${draftComparison({ compact: true })}<p class="review-current-note">Your studio draft differs from this submission — use the stage toggle to compare both.</p></div>` : '<p class="review-current-note">Studio draft matches this submitted snapshot.</p>'}
+    <p class="simulation-note">Prototype simulation rules; no unverified industry statistics or career forecasts.</p>
   </section>`;
 }
 
 function answeredReflectionCount() {
-  return prompts.filter(([key]) => (state.reflections[key] || "").trim().length > 0).length;
+  const list = CAREER_CONFIG[activeCareerId()].prompts;
+  return list.filter(([key]) => (state.reflections[key] || "").trim().length > 0).length;
 }
 
 function reflectSummaryStrip(submitted, evaluation, revLabel, complete = false) {
-  const specs = [
-    DIRECTIONS[submitted.direction].label,
-    SILHOUETTES[submitted.silhouette].label,
-    MATERIALS[submitted.material].label,
-    PALETTES[submitted.palette].label,
-  ];
-  return `<aside class="reflect-summary-strip" aria-label="${complete ? "Final submitted concept summary" : "Submitted concept summary"}">
+  const cid = activeCareerId();
+  let specs;
+  if (cid === "engineer") {
+    specs = [
+      ENG_ARCHITECTURES[submitted.architecture].label,
+      `${(submitted.modules || []).length} module(s)`,
+      ENG_RELIABILITY[submitted.reliability].label,
+      ENG_DEPLOYMENT[submitted.deployment].label,
+    ];
+  } else if (cid === "researcher") {
+    specs = [
+      RES_METHODS[submitted.method].label,
+      RES_SYNTHESIS[submitted.synthesis].label,
+      RES_SCOPE[submitted.scope].label,
+      `Risk: ${evaluation.matrix.overclaimRisk}`,
+    ];
+  } else {
+    specs = [
+      DIRECTIONS[submitted.direction].label,
+      SILHOUETTES[submitted.silhouette].label,
+      MATERIALS[submitted.material].label,
+      PALETTES[submitted.palette].label,
+    ];
+  }
+  return `<aside class="reflect-summary-strip" aria-label="${complete ? "Final submitted rehearsal summary" : "Submitted rehearsal summary"}">
     ${lookPreviewFigure(submitted, { compact: true })}
     <div class="reflect-summary-meta">
       <div class="reflect-summary-head">
@@ -1450,8 +2237,10 @@ function reflectSummaryStrip(submitted, evaluation, revLabel, complete = false) 
 }
 
 function reflection() {
+  const cid = activeCareerId();
+  const cfg = CAREER_CONFIG[cid];
   const submitted = latestSubmission() || state;
-  const evaluation = evaluateDesign(submitted);
+  const evaluation = evaluateCareer(cid, submitted);
   const revLabel = String(state.submissions.length);
 
   if (state.completed) {
@@ -1461,11 +2250,11 @@ function reflection() {
           <p class="eyebrow">Rehearsal complete</p>
           <span class="reflection-count">Saved locally</span>
         </div>
-        <h1>Design rehearsal complete</h1>
-        <p class="reflection-intro">Your submitted concept and reflection notes are saved locally in this browser.</p>
+        <h1>${escapeHTML(cfg.completeHeading)}</h1>
+        <p class="reflection-intro">Your submitted plan and reflection notes are saved locally in this browser.</p>
       </header>
       ${reflectSummaryStrip(submitted, evaluation, revLabel, true)}
-      <div class="complete-notes">${prompts.map(([key, topic], idx) => {
+      <div class="complete-notes">${cfg.prompts.map(([key, topic], idx) => {
         const note = (state.reflections[key] || "").trim();
         return `<article class="complete-note-card">
           <span class="reflection-q"><em>${idx + 1}</em><b>${escapeHTML(topic)}</b></span>
@@ -1473,11 +2262,11 @@ function reflection() {
         </article>`;
       }).join("")}</div>
       <footer class="reflection-footer">
-        <p class="simulation-note">Reopen the studio anytime to test another trade-off or revise your reflection notes.</p>
+        <p class="simulation-note">Reopen the studio or switch careers anytime without losing your saved rehearsal progress.</p>
         <div class="button-stack">
           <button type="button" class="button quiet" data-action="reopen-reflect">Edit reflections</button>
           <button type="button" class="button quiet" data-action="review">Review my journey</button>
-          <button type="button" class="button primary" data-action="reset">Start new rehearsal</button>
+          <button type="button" class="button primary" data-action="landing">Switch career →</button>
         </div>
       </footer>
     </section>`;
@@ -1491,16 +2280,16 @@ function reflection() {
         <span class="reflection-count" data-reflection-count>${answered} of 4 prompts answered</span>
       </div>
       <h1>Reflect on the experience</h1>
-      <p class="reflection-intro">Capture how the constraints and trade-offs felt while shaping this capsule look. Your notes stay in this browser.</p>
+      <p class="reflection-intro">${escapeHTML(cfg.reflectionSubtitle)} Your notes stay in this browser.</p>
     </header>
     ${reflectSummaryStrip(submitted, evaluation, revLabel, false)}
-    <div class="reflection-grid">${prompts.map(([key, topic, prompt], idx) => `<label class="reflection-card" for="reflection-${key}">
+    <div class="reflection-grid">${cfg.prompts.map(([key, topic, prompt], idx) => `<label class="reflection-card" for="reflection-${key}">
       <span class="reflection-q"><em>${idx + 1}</em><b>${escapeHTML(topic)}</b></span>
       <span class="reflection-prompt">${escapeHTML(prompt)}</span>
       <textarea id="reflection-${key}" data-reflection="${key}" maxlength="280" placeholder="Record your note">${escapeHTML(state.reflections[key])}</textarea>
     </label>`).join("")}</div>
     <footer class="reflection-footer">
-      <p class="simulation-note">This rehearsal helps you examine real workflow trade-offs, not predict which career you should choose.</p>
+      <p class="simulation-note">Prototype simulation rules; examines workflow trade-offs rather than predicting career outcomes.</p>
       <div class="button-stack">
         <button type="button" class="button quiet" data-action="review">← Back to review</button>
         <button type="button" class="button primary" data-action="complete">Finish rehearsal →</button>
@@ -1509,19 +2298,60 @@ function reflection() {
   </section>`;
 }
 
+function landingView() {
+  return `<div class="app-shell is-landing">
+    <header class="topbar topbar-landing">
+      <div class="topbar-left">
+        <span class="brand">Dream Creator</span>
+      </div>
+      <div class="topbar-right">
+        <span class="landing-scope-label">Constraint Gate · 100u Resource Limit</span>
+      </div>
+      <i class="rail-rivet is-left" aria-hidden="true"></i>
+      <i class="rail-rivet is-right" aria-hidden="true"></i>
+    </header>
+    <main class="main-content landing-shell">
+      <section class="landing-workspace" aria-label="Career rehearsal selection">
+        <header class="landing-hero">
+          <h1>Rehearse career trade-offs</h1>
+          <p class="landing-lead">Test scope, structure, and real-world limits under a shared 100u Resource Limit.</p>
+        </header>
+        <div class="career-grid">
+          ${CAREER_IDS.map((id) => {
+            const item = CAREER_CATALOG[id];
+            return `<article class="career-card">
+              <div class="career-card-head">
+                <span class="career-index">${escapeHTML(item.index)}</span>
+                <span class="career-budget">${escapeHTML(item.budgetLabel)}</span>
+              </div>
+              <h2>${escapeHTML(item.label)}</h2>
+              <p>${escapeHTML(item.challenge)}</p>
+              <button type="button" class="button quiet career-card-cta" data-action="select-career" data-career="${id}">Enter rehearsal →</button>
+            </article>`;
+          }).join("")}
+        </div>
+        <p class="landing-note">Prototype simulation rules · Shared 100u Constraint Gate with isolated progress per career in this browser.</p>
+      </section>
+    </main>
+  </div>`;
+}
+
 function shell() {
-  const evaluation = evaluateDesign(state);
+  if (!store.activeCareer) return landingView();
+  const cid = activeCareerId();
+  const evaluation = evaluateCareer(cid, state);
   const reflectionLocked = !latestCanReflect(), reflectionReason = reflectionGateReason(evaluation);
   const reviewLocked = !state.submissions.length;
   return `<div class="app-shell">
     <header class="topbar">
       <div class="topbar-left">
-        <button type="button" class="brand" data-action="brief">Dream Creator</button>
+        <button type="button" class="brand" data-action="landing" title="Return to career selection">Dream Creator</button>
+        <button type="button" class="switch-career-btn" data-action="landing">Switch career</button>
       </div>
       <nav aria-label="Rehearsal stages">
         <button type="button" class="nav-link ${state.activePanel === "brief" ? "is-current" : ""}" data-action="brief"><span>01</span> Brief</button>
         <button type="button" class="nav-link ${state.activePanel === "studio" ? "is-current" : ""}" data-action="studio"><span>02</span> Studio</button>
-        <button type="button" class="nav-link ${state.activePanel === "review" ? "is-current" : ""}" data-action="review" ${reviewLocked ? 'disabled title="Submit a concept within budget to open review"' : ""}><span>03</span> Review</button>
+        <button type="button" class="nav-link ${state.activePanel === "review" ? "is-current" : ""}" data-action="review" ${reviewLocked ? 'disabled title="Submit a plan within the 100u resource limit to open review"' : ""}><span>03</span> Review</button>
         <button type="button" class="nav-link ${state.activePanel === "reflect" ? "is-current" : ""}" data-action="reflect" ${reflectionLocked ? `disabled aria-describedby="reflection-gate-message" title="${escapeHTML(reflectionReason)}"` : ""}><span>04</span> Reflect</button>
       </nav>
       <div class="topbar-right">
@@ -1587,17 +2417,25 @@ function positionGlassLens(containerSelector, activeSelector, { animate = true }
 
 function render() {
   const app = document.querySelector("#app");
-  const showViewer = state.activePanel === "brief" || state.activePanel === "studio" || (state.activePanel === "review" && latestSubmission());
-  const reusableViewport = showViewer && activeViewer?.viewport?.isConnected ? activeViewer.viewport : null;
+  if (!store.activeCareer) {
+    if (activeViewer) disposeViewer();
+    lensCache.clear();
+    app.innerHTML = landingView();
+    return;
+  }
+  syncActiveStateRef();
+  const cid = activeCareerId();
+  const show3DViewer = cid === "fashion" && (state.activePanel === "brief" || state.activePanel === "studio" || (state.activePanel === "review" && latestSubmission()));
+  const reusableViewport = show3DViewer && activeViewer?.viewport?.isConnected ? activeViewer.viewport : null;
   if (reusableViewport) reusableViewport.remove();
   else if (activeViewer) disposeViewer();
   app.innerHTML = shell();
   requestAnimationFrame(() => {
     positionGlassLens(".topbar nav", ".nav-link.is-current", { animate: true });
-    positionGlassLens(".viewer-views", ".viewer-tool[aria-pressed='true']", { animate: false });
+    if (show3DViewer) positionGlassLens(".viewer-views", ".viewer-tool[aria-pressed='true']", { animate: false });
   });
-  if (!showViewer) return;
-  const replacement = app.querySelector(".viewer-viewport");
+  if (!show3DViewer) return;
+  const replacement = app.querySelector(".viewer-viewport:not(.diagram-viewport)");
   if (reusableViewport && replacement) {
     reusableViewport.classList.toggle("is-plate-mode", state.activePanel === "brief");
     replacement.replaceWith(reusableViewport);
@@ -1656,23 +2494,24 @@ function captureViewerSnapshot() {
 
 function submit() {
   if (isSubmitting) return;
-  const evaluation = evaluateDesign(state);
+  const cid = activeCareerId();
+  const evaluation = evaluateCareer(cid, state);
   if (!evaluation.canSubmit) {
-    toast(`Review unavailable: reduce the concept by ${Math.abs(evaluation.remaining)} prototype unit${Math.abs(evaluation.remaining) === 1 ? "" : "s"}.`);
+    toast(`Review unavailable: reduce the plan by ${Math.abs(evaluation.remaining)} prototype unit${Math.abs(evaluation.remaining) === 1 ? "" : "s"}.`);
     return;
   }
   const previous = latestSubmission();
-  if (previous && sameDesign(previous, state)) {
-    toast("No design changes since last review.");
+  if (previous && sameDesign(previous, state, cid)) {
+    toast("No changes since last review.");
     reviewPreviewMode = "submitted";
     setState({ activePanel: "review", reviewVisited: true });
     return;
   }
   isSubmitting = true;
   try {
-    const snapshot = snapshotDesign(state);
-    snapshot.changes = describeChanges(previous, snapshot);
-    snapshot.preview = captureViewerSnapshot();
+    const snapshot = snapshotCareer(cid, state);
+    snapshot.changes = describeCareerChanges(cid, previous, snapshot);
+    if (cid === "fashion") snapshot.preview = captureViewerSnapshot();
     reviewPreviewMode = "submitted";
     setState({
       submissions: [...state.submissions, snapshot],
@@ -1687,38 +2526,90 @@ function submit() {
       stage: 6,
       maxStage: Math.max(Number(state.maxStage || 0), 6),
     });
-    toast(state.saveUnavailable ? "Reviewed in memory (local storage unavailable)." : "Trade-off review saved.");
+    toast(store.saveUnavailable ? "Reviewed in memory (local storage unavailable)." : "Trade-off review saved.");
   } finally {
     isSubmitting = false;
   }
 }
+
 function reset() {
-  if (!window.confirm("Restart this rehearsal? Current prototype progress saved in this browser will be cleared.")) return;
+  const cid = activeCareerId();
+  const name = CAREER_CATALOG[cid].label;
+  if (!window.confirm(`Restart ${name} rehearsal? Current progress for ${name} saved in this browser will be cleared.`)) return;
   reviewPreviewMode = "submitted";
-  state = emptyState();
-  try { localStorage.removeItem(STORAGE_KEY); } catch { state.saveUnavailable = true; }
+  store.careers[cid] = emptyCareerState(cid);
+  syncActiveStateRef();
+  persist();
   render();
-  toast("Rehearsal restarted.");
+  toast(`${name} rehearsal restarted.`);
 }
+
+const VALID_CHOOSE_FIELDS = {
+  fashion: new Set(["direction", "material", "silhouette", "palette"]),
+  engineer: new Set(["architecture", "reliability", "deployment"]),
+  researcher: new Set(["method", "synthesis", "scope"]),
+};
+
 document.addEventListener("click", (event) => {
   const uiToggle = event.target.closest("[data-ui]");
   if (uiToggle) {
-    if (uiToggle.dataset.ui === "preview-submitted") { reviewPreviewMode = "submitted"; sync3DViewer(); syncStageOverlay(); return; }
-    if (uiToggle.dataset.ui === "preview-draft") { reviewPreviewMode = "draft"; sync3DViewer(); syncStageOverlay(); return; }
+    if (uiToggle.dataset.ui === "preview-submitted") {
+      reviewPreviewMode = "submitted";
+      if (activeCareerId() === "fashion") sync3DViewer();
+      syncStageOverlay();
+      return;
+    }
+    if (uiToggle.dataset.ui === "preview-draft") {
+      reviewPreviewMode = "draft";
+      if (activeCareerId() === "fashion") sync3DViewer();
+      syncStageOverlay();
+      return;
+    }
   }
   const element = event.target.closest("[data-action]");
   if (!element || element.disabled) return;
   const action = element.dataset.action;
   const focused = document.activeElement?.dataset?.value;
   const field = document.activeElement?.dataset?.field;
+
+  if (action === "select-career") {
+    const targetCareer = element.dataset.career;
+    if (!CAREER_IDS.includes(targetCareer)) return;
+    document.querySelector(".toast")?.remove();
+    reviewPreviewMode = "submitted";
+    store.activeCareer = targetCareer;
+    syncActiveStateRef();
+    render();
+    window.scrollTo({ top: 0, behavior: "instant" });
+    return;
+  }
+  if (action === "landing") {
+    document.querySelector(".toast")?.remove();
+    reviewPreviewMode = "submitted";
+    store.activeCareer = null;
+    render();
+    window.scrollTo({ top: 0, behavior: "instant" });
+    return;
+  }
   if (action === "look") switchGarmentLook(element.dataset.look);
-  if (action === "choose" && ["direction", "material", "silhouette", "palette"].includes(element.dataset.field)) {
+  const cid = activeCareerId();
+  if (action === "choose" && VALID_CHOOSE_FIELDS[cid]?.has(element.dataset.field)) {
     setState({ [element.dataset.field]: element.dataset.value, completed: false });
   }
   if (action === "detail") {
     const key = element.dataset.value;
-    const raw = state.details.includes(key) ? state.details.filter((item) => item !== key) : [...state.details, key];
-    setState({ details: normalizeDetails(raw), completed: false });
+    if (cid === "engineer") {
+      const current = state.modules || [];
+      const raw = current.includes(key) ? current.filter((item) => item !== key) : [...current, key];
+      setState({ modules: normalizeArrayField(raw, ENG_MODULES, []), completed: false });
+    } else if (cid === "researcher") {
+      const current = state.depth || [];
+      const raw = current.includes(key) ? current.filter((item) => item !== key) : [...current, key];
+      setState({ depth: normalizeArrayField(raw, RES_DEPTH, []), completed: false });
+    } else {
+      const raw = state.details.includes(key) ? state.details.filter((item) => item !== key) : [...state.details, key];
+      setState({ details: normalizeDetails(raw), completed: false });
+    }
   }
   if (action === "submit") submit();
   if (action === "brief") { document.querySelector(".toast")?.remove(); setState({ activePanel: "brief" }); }
@@ -1740,7 +2631,7 @@ document.addEventListener("click", (event) => {
   }
   if (action === "complete" && latestCanReflect()) {
     setState({ completed: true, activePanel: "reflect" });
-    toast(state.saveUnavailable ? "Completed in memory (local storage unavailable)." : "Rehearsal completed.");
+    toast(store.saveUnavailable ? "Completed in memory (local storage unavailable)." : "Rehearsal completed.");
   }
   if (action === "reset") reset();
   requestAnimationFrame(() => {
@@ -1752,21 +2643,27 @@ document.addEventListener("click", (event) => {
     if (focused) document.querySelector(`[data-field="${field}"][data-value="${focused}"]`)?.focus() || document.querySelector(`[data-action="detail"][data-value="${focused}"]`)?.focus();
   });
 });
+
 document.addEventListener("input", (event) => {
   const key = event.target.dataset.reflection;
   if (!key) return;
-  state.reflections = { ...state.reflections, [key]: String(event.target.value || "").slice(0, 280) };
+  const cid = activeCareerId();
+  store.careers[cid].reflections = { ...store.careers[cid].reflections, [key]: String(event.target.value || "").slice(0, 280) };
   persist();
   const counter = document.querySelector("[data-reflection-count]");
   if (counter) counter.textContent = `${answeredReflectionCount()} of 4 prompts answered`;
 });
+
 window.addEventListener("keydown", (event) => {
-  if ((event.ctrlKey || event.metaKey) && event.key === "Enter" && state.activePanel === "studio") submit();
+  if ((event.ctrlKey || event.metaKey) && event.key === "Enter" && store.activeCareer && state.activePanel === "studio") submit();
 });
+
 window.addEventListener("resize", () => {
+  if (!store.activeCareer) return;
   positionGlassLens(".topbar nav", ".nav-link.is-current", { animate: false });
-  positionGlassLens(".viewer-views", ".viewer-tool[aria-pressed='true']", { animate: false });
+  if (activeCareerId() === "fashion") positionGlassLens(".viewer-views", ".viewer-tool[aria-pressed='true']", { animate: false });
 });
+
 document.addEventListener("pointermove", (event) => {
   if (event.pointerType !== "mouse" || reducedMotionQuery?.matches) return;
   const target = event.target.closest(".button.primary, .button.quiet, .viewer-views, .viewer-stage-actions, .reflect-summary-strip");
@@ -1776,4 +2673,5 @@ document.addEventListener("pointermove", (event) => {
   target.style.setProperty("--gx", `${(((event.clientX - rect.left) / rect.width) * 100).toFixed(1)}%`);
   target.style.setProperty("--gy", `${(((event.clientY - rect.top) / rect.height) * 100).toFixed(1)}%`);
 }, { passive: true });
+
 render();

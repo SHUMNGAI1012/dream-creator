@@ -316,6 +316,7 @@
   .topbar-left {
     display: flex;
     align-items: center;
+    gap: 12px;
     min-inline-size: 0;
   }
 
@@ -327,6 +328,40 @@
     line-height: 1;
     letter-spacing: -0.02em;
     color: var(--ink-primary);
+  }
+
+  .switch-career-btn {
+    flex: none;
+    min-block-size: 28px;
+    padding: 4px 10px;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-pill);
+    background-color: var(--bg-surface);
+    color: var(--ink-secondary);
+    font-family: var(--font-sans);
+    font-size: 12px;
+    font-weight: 500;
+    letter-spacing: 0;
+    white-space: nowrap;
+    transition: background-color var(--t-fast), border-color var(--t-fast), color var(--t-fast);
+  }
+
+  .switch-career-btn:hover {
+    background-color: var(--bg-elevated);
+    border-color: var(--border-active);
+    color: var(--ink-primary);
+  }
+
+  .landing-scope-label {
+    font-family: var(--font-sans);
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--ink-muted);
+    white-space: nowrap;
+  }
+
+  .topbar-landing {
+    grid-template-columns: 1fr auto;
   }
 
   .topbar nav {
@@ -1100,14 +1135,501 @@
     overflow: hidden;
   }
 
-  .look-snapshot img {
+  .look-snapshot img,
+  .look-snapshot svg.snapshot-svg {
     inline-size: 100%;
     block-size: 100%;
     object-fit: cover;
+    display: block;
   }
 
   .look-snapshot.is-compact {
     inline-size: 72px;
+  }
+
+  /* --------------------------------------------------------------------------
+     Career Selection Landing View
+     -------------------------------------------------------------------------- */
+  .landing-shell {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    background-color: var(--bg-canvas);
+    background-image:
+      linear-gradient(to right, rgba(255, 255, 255, 0.03) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
+    background-size: 36px 36px;
+  }
+
+  .landing-workspace {
+    display: grid;
+    align-content: center;
+    gap: 32px;
+    max-inline-size: 1120px;
+    min-block-size: 100%;
+    margin-inline: auto;
+    padding: 40px 24px 48px;
+  }
+
+  .landing-hero {
+    display: grid;
+    gap: 12px;
+    max-inline-size: 620px;
+  }
+
+  .landing-hero h1 {
+    font-family: var(--font-display);
+    font-size: clamp(36px, 4.5vw, 52px);
+    font-weight: 600;
+    line-height: 1.06;
+    letter-spacing: -0.03em;
+    color: var(--ink-primary);
+  }
+
+  .landing-lead {
+    font-size: 16px;
+    line-height: 1.5;
+    color: var(--ink-secondary);
+  }
+
+  .career-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
+    align-items: stretch;
+  }
+
+  .career-card {
+    display: grid;
+    grid-template-rows: auto auto 1fr auto;
+    gap: 12px;
+    padding: 24px;
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--radius-lg);
+    background-color: var(--bg-panel);
+    box-shadow: var(--shadow-card);
+    transition: border-color var(--t-fast), background-color var(--t-fast);
+  }
+
+  .career-card:hover {
+    border-color: var(--border-strong);
+    background-color: var(--bg-surface);
+  }
+
+  .career-card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .career-index {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: 500;
+    letter-spacing: 0;
+    color: var(--ink-muted);
+  }
+
+  .career-budget {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: 500;
+    letter-spacing: 0;
+    color: var(--ink-muted);
+  }
+
+  .career-card h2 {
+    font-family: var(--font-display);
+    font-size: 22px;
+    font-weight: 600;
+    line-height: 1.2;
+    letter-spacing: -0.02em;
+    color: var(--ink-primary);
+  }
+
+  .career-card p {
+    font-size: 14px;
+    line-height: 1.55;
+    color: var(--ink-secondary);
+  }
+
+  .career-card-cta {
+    justify-self: start;
+    margin-block-start: 8px;
+  }
+
+  .career-card:hover .career-card-cta {
+    border-color: var(--border-active);
+    background-color: var(--bg-elevated);
+  }
+
+  .landing-note {
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--ink-muted);
+  }
+
+  /* --------------------------------------------------------------------------
+     Non-3D Career Diagrams (Software Engineer & Service Researcher)
+     -------------------------------------------------------------------------- */
+  .diagram-viewport {
+    background-color: var(--bg-stage);
+  }
+
+  .diagram-renderer {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 16px;
+    block-size: 100%;
+    padding: 24px;
+    overflow-y: auto;
+  }
+
+  .diagram-viewport.is-plate-mode .diagram-renderer {
+    justify-content: center;
+    padding: 20px;
+    overflow: hidden;
+  }
+
+  .diagram-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+  }
+
+  .diagram-viewport .stage-hud-left {
+    position: static;
+    inset: auto;
+    max-inline-size: none;
+    pointer-events: auto;
+  }
+
+  .diagram-viewport .stage-spec-tag {
+    padding: 0;
+    margin-inline-start: 0;
+    background: transparent;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+
+  .diagram-viewport .stage-spec-tag strong,
+  .diagram-viewport .stage-spec-tag span {
+    text-shadow: none;
+  }
+
+  .diagram-status-tag {
+    flex: none;
+    padding: 4px 10px;
+    border: 1px solid var(--border-hairline);
+    border-radius: 6px;
+    background-color: var(--bg-panel);
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0;
+    color: var(--ink-secondary);
+  }
+
+  .diagram-status-tag.is-danger {
+    border-color: var(--danger-border);
+    background-color: var(--bg-danger-pill);
+    color: var(--danger-ink);
+  }
+
+  .diagram-canvas-wrap {
+    flex: 1 1 auto;
+    display: grid;
+    place-items: center;
+    min-block-size: 0;
+    padding: 12px;
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--radius-md);
+    background-color: #0d0d10;
+  }
+
+  .diagram-viewport.is-plate-mode .diagram-canvas-wrap {
+    border-color: transparent;
+    background-color: transparent;
+    padding: 4px;
+  }
+
+  .arch-svg {
+    inline-size: 100%;
+    max-inline-size: 640px;
+    max-block-size: 320px;
+    block-size: auto;
+  }
+
+  .arch-telemetry {
+    display: grid;
+    gap: 12px;
+    padding: 16px;
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--radius-md);
+    background-color: var(--bg-panel);
+  }
+
+  .arch-bars {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+  }
+
+  .arch-bar-row {
+    display: grid;
+    gap: 6px;
+    align-content: start;
+  }
+
+  .arch-bar-row span {
+    font-size: 12px;
+    color: var(--ink-secondary);
+  }
+
+  .arch-bar-row i {
+    display: block;
+    block-size: 6px;
+    border-radius: var(--radius-pill);
+    background-color: var(--bg-track);
+    overflow: hidden;
+  }
+
+  .arch-bar-row i b {
+    display: block;
+    block-size: 100%;
+    background-color: #d4d4d8;
+    border-radius: var(--radius-pill);
+    transition: width var(--t-fast);
+  }
+
+  .arch-bar-row.is-warn i b {
+    background-color: #d99b43;
+  }
+
+  .arch-bar-row.is-danger i b {
+    background-color: #ff453a;
+  }
+
+  .arch-bar-row em {
+    font-style: normal;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    color: var(--ink-primary);
+  }
+
+  .risk-strip {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding-block-start: 8px;
+    border-block-start: 1px solid var(--border-hairline);
+  }
+
+  .risk-label {
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--ink-muted);
+  }
+
+  .risk-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .risk-chip {
+    padding: 4px 8px;
+    border: 1px solid var(--border-hairline);
+    border-radius: 6px;
+    background-color: var(--bg-surface);
+    font-size: 12px;
+    color: var(--ink-secondary);
+  }
+
+  .risk-chip.is-calm {
+    border-color: rgba(255, 255, 255, 0.22);
+    color: var(--ink-primary);
+  }
+
+  /* Service Researcher Evidence Boundary Matrix */
+  .evidence-summary {
+    display: grid;
+    gap: 8px;
+    padding: 12px 16px;
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--radius-md);
+    background-color: var(--bg-panel);
+  }
+
+  .evidence-counts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
+  }
+
+  .ev-stat {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 6px;
+    font-size: 12px;
+    color: var(--ink-secondary);
+  }
+
+  .ev-stat b {
+    font-family: var(--font-mono);
+    font-size: 15px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    color: var(--ink-primary);
+  }
+
+  .ev-stat.is-confirmed b {
+    color: #f5f5f7;
+  }
+
+  .ev-stat.is-hypothesis b {
+    color: #d8b57c;
+  }
+
+  .evidence-bar {
+    display: flex;
+    block-size: 6px;
+    border-radius: var(--radius-pill);
+    background-color: var(--bg-track);
+    overflow: hidden;
+  }
+
+  .ev-seg.is-confirmed {
+    background-color: #e5e5ea;
+  }
+
+  .ev-seg.is-hypothesis {
+    background-color: #c89b54;
+  }
+
+  .ev-seg.is-unverified {
+    background-color: #3a3a42;
+  }
+
+  .evidence-matrix {
+    display: grid;
+    gap: 8px;
+  }
+
+  .evidence-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 14px;
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--radius-sm);
+    background-color: var(--bg-panel);
+  }
+
+  .evidence-claim {
+    display: grid;
+    gap: 2px;
+    min-inline-size: 0;
+  }
+
+  .evidence-claim strong {
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1.35;
+    color: var(--ink-primary);
+  }
+
+  .evidence-claim small {
+    font-size: 12px;
+    line-height: 1.35;
+    color: var(--ink-muted);
+  }
+
+  .evidence-badge {
+    padding: 4px 10px;
+    border: 1px solid var(--border-hairline);
+    border-radius: 6px;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: 500;
+    letter-spacing: 0;
+    white-space: nowrap;
+  }
+
+  .evidence-badge.is-confirmed {
+    border-color: rgba(255, 255, 255, 0.24);
+    background-color: rgba(255, 255, 255, 0.08);
+    color: var(--ink-primary);
+  }
+
+  .evidence-badge.is-hypothesis {
+    border-color: rgba(200, 155, 84, 0.34);
+    background-color: rgba(200, 155, 84, 0.10);
+    color: #d8b57c;
+  }
+
+  .evidence-badge.is-unverified {
+    border-color: var(--border-strong);
+    background-color: var(--bg-surface);
+    color: var(--ink-muted);
+  }
+
+  .overclaim-banner {
+    display: grid;
+    gap: 4px;
+    padding: 12px 16px;
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--radius-md);
+    background-color: var(--bg-panel);
+  }
+
+  .overclaim-banner.is-warn {
+    border-color: rgba(200, 155, 84, 0.36);
+  }
+
+  .overclaim-banner.is-danger {
+    border-color: var(--danger-border);
+    background-color: var(--bg-danger-subtle);
+  }
+
+  .overclaim-banner.is-calm {
+    border-color: rgba(255, 255, 255, 0.22);
+  }
+
+  .overclaim-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .overclaim-head span {
+    font-size: 12px;
+    color: var(--ink-muted);
+  }
+
+  .overclaim-head strong {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--ink-primary);
+  }
+
+  .overclaim-banner.is-danger .overclaim-head strong {
+    color: var(--danger-ink);
+  }
+
+  .overclaim-banner p {
+    font-size: 13px;
+    line-height: 1.45;
+    color: var(--ink-secondary);
   }
 
   /* --------------------------------------------------------------------------
@@ -1263,12 +1785,13 @@
 
   .mat-btn-head {
     display: flex;
-    align-items: center;
+    align-items: flex-start;
     justify-content: space-between;
-    gap: 4px;
+    gap: 8px;
   }
 
   .mat-btn-title {
+    flex: 1 1 auto;
     display: inline-flex;
     align-items: center;
     gap: 8px;
@@ -1302,10 +1825,11 @@
   }
 
   .mat-btn-head strong {
+    min-inline-size: 0;
     font-size: 13px;
     font-weight: 600;
     line-height: 1.3;
-    white-space: nowrap;
+    overflow-wrap: break-word;
   }
 
   .mat-btn-head span:last-child {
@@ -1357,7 +1881,7 @@
   }
 
   .detail-sub {
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 400;
     line-height: 1.3;
     color: var(--ink-muted);
@@ -2484,8 +3008,13 @@
       padding: 0;
     }
 
+    .career-grid {
+      grid-template-columns: 1fr;
+    }
+
     .topbar-left {
-      padding-inline-start: 16px;
+      gap: 8px;
+      padding-inline-start: 12px;
     }
 
     .rail-rivet {
@@ -2493,7 +3022,56 @@
     }
 
     .brand {
-      font-size: 17px;
+      font-size: 15px;
+    }
+
+    .switch-career-btn {
+      padding: 4px 8px;
+      font-size: 12px;
+    }
+
+    .landing-workspace {
+      gap: 24px;
+      padding: 28px 16px 36px;
+    }
+
+    .diagram-viewport {
+      block-size: auto;
+    }
+
+    .diagram-renderer {
+      padding: 16px;
+      overflow-y: visible;
+    }
+
+    .diagram-head {
+      flex-direction: column;
+      align-items: stretch;
+      gap: 8px;
+    }
+
+    .diagram-viewport .stage-preview-toggle {
+      position: static;
+      transform: none;
+      align-self: flex-start;
+      margin-block-start: 4px;
+    }
+
+    .diagram-status-tag {
+      align-self: flex-start;
+    }
+
+    .arch-bars {
+      grid-template-columns: 1fr;
+    }
+
+    .evidence-row {
+      grid-template-columns: 1fr;
+      gap: 8px;
+    }
+
+    .evidence-badge {
+      justify-self: start;
     }
 
     .topbar-right {
@@ -2595,7 +3173,7 @@
     .stage-toggle-btn {
       min-block-size: 28px;
       padding-inline: 10px;
-      font-size: 11px;
+      font-size: 12px;
       color: rgba(245, 245, 247, 0.82);
     }
 
