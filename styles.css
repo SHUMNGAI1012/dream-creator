@@ -1968,6 +1968,7 @@
     align-items: flex-start;
     justify-content: center;
     gap: 4px;
+    min-inline-size: 0;
     min-block-size: 44px;
     padding: 8px 12px;
     border: 1px solid var(--border-hairline);
@@ -1976,6 +1977,7 @@
     color: var(--ink-primary);
     font-size: 13px;
     line-height: 1.2;
+    text-align: start;
     box-shadow: var(--shadow-sm);
     transition: border-color var(--t-fast), background-color var(--t-fast), box-shadow var(--t-fast), color var(--t-fast);
   }
@@ -2960,6 +2962,11 @@
       padding: 16px 16px 28px;
     }
 
+    .telemetry-top {
+      flex-wrap: wrap;
+      gap: 6px 12px;
+    }
+
     .submission-bar {
       position: sticky;
       inset-block-end: 0;
@@ -3109,6 +3116,7 @@
     .brief-facts,
     .brief-actions,
     .material-cards,
+    .cost-row,
     .dir-cards,
     .swatch-row,
     .reflection-grid,
@@ -3235,6 +3243,11 @@
 
     .reflection-footer .button-stack .button {
       flex: 1 1 auto;
+    }
+
+    .telemetry-top {
+      flex-wrap: wrap;
+      gap: 6px 12px;
     }
 
     .submission-bar {
