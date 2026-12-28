@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#000000">
+<title>Dream Creator · Fashion Atelier</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="studio.css">
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
+</head>
+<body>
+<header>
+  <a class="brand" style="color:inherit;text-decoration:none" href="../" aria-label="Dream Creator · Choose a studio"><i aria-hidden="true"></i>Dream Creator</a>
+  <div id="steps"></div>
+  <div class="actions"><button id="instructions"></button><button id="language">中文</button></div>
+</header>
+<main>
+  <section id="stage">
+    <div role="img" id="model"><img src="assets/stone.webp" alt=""></div>
+    <div class="tag"><span id="version"></span><span id="summary"></span></div>
+    <button id="light" aria-pressed="false"></button>
+    <div id="views"></div>
+    <div id="status" role="status"></div>
+  </section>
+  <section id="panel"></section>
+</main>
+<dialog id="info"></dialog>
+<div class="sr" role="status" id="announce"></div>
+<script type="module" src="studio.js?v=en2"></script>
+</body></html>
