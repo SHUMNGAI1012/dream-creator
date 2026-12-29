@@ -22,9 +22,10 @@ function editor(frame){
    const move=(direction,arrow,disabled)=>btn(direction+i,arrow,'move','aria-label="Move '+label+' '+direction+'" '+(disabled?'disabled':''))
    return '<li class="'+(frame.line===i?'running':'')+'"><div class="lineTop"><b>'+label+'</b><span>'+move('up','↑',i===0)+move('down','↓',i===d.program.length-1)+btn('remove'+i,'×','move','aria-label="Remove '+label+'"')+'</span></div><code>'+escape(code)+'</code><small>'+note+'</small></li>'
  }).join('')
+ const extra=Object.keys(commands).filter(k=>!d.program.includes(k))
  return '<div class="subhead"><h2>Booking logic</h2>'+btn('undo','↶ Undo','link',d.history.length?'':'disabled')+'</div>'+
  '<p class="muted">Runs top to bottom. Move a line with ↑ ↓ or add an operation below.</p><ol class="lines">'+lines+'</ol>'+
- '<div class="tools">'+Object.keys(commands).filter(k=>!d.program.includes(k)).map(k=>btn('add-'+k,'+ '+commands[k][0],'chip','title="'+commands[k][2]+'"')).join('')+'</div>'
+ (extra.length?'<small class="eyebrow">Available operations</small><div class="tools">'+extra.map(k=>btn('add-'+k,'+ '+commands[k][0],'chip','title="'+commands[k][2]+'"')).join('')+'</div>':'')
 }
 const traceText=f=>(f.guest?f.guest+' · ':'')+f.message
 function hint(d){
@@ -62,8 +63,7 @@ function lab(){
  const scene=cases[d.scenario],test=run(d.program,scene)
  const frames=test.frames, pos=d.step??0, frame=frames[pos]
  const end=pos===frames.length-1
- return '<div class="heading"><div><small class="eyebrow">North Cinema / Incident 014</small><h1>One seat, two tickets</h1><p>Alex and Sam both booked F6. Reproduce the bug, then repair the booking logic.</p></div>'+
- btn('suite','Run all checks','quiet',d.ran?'':'disabled')+'</div>'+
+ return '<div class="heading"><div><small class="eyebrow">North Cinema / Incident 014</small><h1>One seat, two tickets</h1><p>Alex and Sam both booked F6. Reproduce the bug, then repair the booking logic.</p></div></div>'+
  '<div class="workbench"><div class="terminal"><div class="subhead"><h2>Live simulation</h2><small class="mono">F6</small></div>'+
  seatMap(scene,frame)+
  '<div class="tools">'+btn('run',d.step===null?'Run booking':'Run again','primary')+
@@ -75,7 +75,7 @@ function lab(){
  '<p class="muted">'+scene.brief+'</p></div>'+
  (end&&!test.pass?'<details><summary>What should I inspect?</summary><p>'+hint(d)+'</p></details>':'')+
  '<details><summary>Switch test case</summary>'+cases.map((c,i)=>btn('case'+i,c.title,'chip',pressed(i===d.scenario))).join('')+'</details></div>'+
- '<div class="editor">'+editor(frame)+'<div class="tools">'+btn('suite','Run all checks','primary',d.ran?'':'disabled')+btn('restore','Original code','link')+'</div>'+checks()+previous()+'</div></div>'
+ '<div class="editor">'+editor(frame)+'<div class="tools">'+btn('suite','Run all checks','primary',d.ran?'':'disabled')+btn('restore','Original code','link')+'</div>'+(!d.ran?'<p class="muted">Run the booking once on the left to reproduce the bug and unlock all 5 checks.</p>':'')+checks()+previous()+'</div></div>'
 }
 export function engineering(){
  const d=state.code
@@ -85,7 +85,7 @@ export function engineering(){
  input('cause','What let both guests book F6? How does your change prevent it?',d.cause)+
  input('caution','What would you still test before using this at a real cinema?',d.caution,'Consider two servers or a slow pass check.')+
  '<div class="tools">'+btn('deliver','Create release note','primary','id="finish" '+(d.cause.trim()&&d.caution.trim()?'':'disabled'))+btn('lab','Back to workbench','link')+'</div></section>'
- return '<section class="paper"><div class="deliverable">'+summary+'<h2>Cause and repair</h2><p>'+escape(d.cause)+'</p><h2>Remaining risk</h2><p>'+escape(d.caution)+'</p><h2>Checks</h2>'+cases.map(c=>'<p>✓ '+c.title+' · '+c.expected.join(' / ')+'</p>').join('')+'</div>'+files()+btn('release','Edit note','link noPrint')+'</section>'
+ return '<section class="paper"><div class="deliverable">'+summary+'<h2>Cause and repair</h2><p>'+escape(d.cause)+'</p><h2>Remaining risk</h2><p>'+escape(d.caution)+'</p><h2>Checks</h2>'+cases.map(c=>'<p>✓ '+c.title+' · '+c.expected.join(' / ')+'</p>').join('')+'</div><p class="muted noPrint">Export this release note to discuss your debugging trade-offs with a tutor or mentor, or review all roles in your <a class="link" href="#log">rehearsal log</a>.</p>'+files()+btn('release','Edit note','link noPrint')+'</section>'
 }
 function seek(pos,render){
  stopPlayback()

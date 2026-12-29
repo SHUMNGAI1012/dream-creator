@@ -20,7 +20,10 @@ header{height:74px;padding:0 3vw;justify-content:space-between;border-bottom:1px
 #steps{gap:18px;font-size:14px;color:#a3a19d}
 #steps span+span:before{content:"";display:inline-block;width:30px;border-top:1px solid #474747;vertical-align:middle;margin-right:18px}
 [aria-current]{color:var(--gold);font-weight:bold}
-.actions{gap:25px;font-size:14px}
+.actions{gap:22px;font-size:14px}
+.back{font-size:14px;color:var(--muted);text-decoration:none;white-space:nowrap;min-height:44px;display:inline-flex;align-items:center}
+.back:hover{color:var(--gold)}
+.muted{color:var(--muted);font-size:14px}
 #language{font:15px monospace;min-width:42px}
 main{display:grid;grid-template-columns:1fr clamp(440px,38vw,610px);max-width:1850px;margin:auto}
 #stage{height:calc(100svh - 74px);min-height:530px;position:sticky;top:0;align-self:start;overflow:hidden}
@@ -100,7 +103,7 @@ dialog::backdrop{background:#000b}
  .tag{left:18px}#light{right:14px}#summary{max-width:175px}
 }
 @media(max-width:860px){
- header{height:58px;padding:0 18px}.brand{font-size:20px;gap:10px}.actions{gap:12px}#steps{display:none}
+ header{height:auto;min-height:58px;padding:6px 14px;flex-wrap:wrap;gap:0 12px}.brand{font-size:20px;gap:10px}.actions{gap:12px;font-size:13px}.back{font-size:13px}#steps{display:none}
  main{display:block;max-width:680px}
  #stage{height:clamp(285px,42svh,520px);min-height:0;position:relative}
  #model{inset:0 0 36px}#model canvas{touch-action:pan-y!important}
@@ -114,13 +117,13 @@ dialog::backdrop{background:#000b}
  .budget .primary{padding:10px;margin-top:9px}.bar{margin:0}.savings button{margin-right:5px}
  .choice{scroll-margin-bottom:160px}.tabs{scroll-margin-bottom:165px}
 }
-@media(max-width:370px){.brand i{display:none}.actions{gap:7px}.tabs button{min-width:0;font-size:13px}#panel{padding-inline:12px}.choice img,.duo{width:40px}.choice small{font-size:13px}}
+@media(max-width:370px){.brand i{display:none}.actions{gap:8px}.tabs button{min-width:0;font-size:13px}#panel{padding-inline:12px}.choice img,.duo{width:40px}.choice small{font-size:13px}}
 @media print{
  @page{size:A4;margin:13mm}
  body{background:white;color:black}header{height:52px;border-color:#aaa;padding:0}
- #steps,.actions,#views,#light,.tag,#panel button,.brand i{display:none}
+ #steps,.actions,#views,#light,.tag,#panel button,.noPrint,.brand i{display:none!important}
  main{display:block}#stage{height:74mm;position:static;min-height:0}#model{height:74mm;position:relative;inset:auto}
- #model canvas{object-fit:contain}#panel{display:block;min-height:0;padding:16px 0;border:0}h1{font-size:26px}p,dt,.kicker{color:#333;font-size:12px}dl{font-size:13px}strong{break-after:avoid}
+ #model canvas{object-fit:contain}#panel{display:block;min-height:0;padding:16px 0;border:0}h1{font-size:26px}p,dt,.kicker{color:#333;font-size:12px}.deliverable *{color:#111}dl{font-size:13px}strong{break-after:avoid}
 }
 
 @media screen and (max-width:860px){

@@ -94,7 +94,7 @@ function budget(){
  '<div class="bar"><i style="width:'+Math.min(used,100)+'%"></i></div>'+
  (locked?'<div class="savings">'+t('最多可省|Save up to')+' '+cheaper.map(o=>'<button data-tab="'+o.k+'">'+t(fields[o.k].title)+' −'+o.save+'</button>').join(' ')+'</div>':'')+
  '<button class="primary" id="send" '+(locked||unchanged||!session.touched?'disabled':'')+'>'+
- (locked?t('調整至 100 以內再交稿|Reduce cost to 100 or less'):unchanged?t('先試改一項設計|Change one design choice'):!session.touched?t('先選一個方案|Select an option first'):action+'  →')+'</button></div>';
+ (locked?t('調整至 100 以內再交稿|Reduce cost to 100 or less'):unchanged?t('先試改一項設計|Change one design choice'):!session.touched?t('先調整任一項設計以試看變化|Adjust any option to test a change'):action+'  →')+'</button></div>';
 }
 function edit(){
  return '<div class="kicker">'+t('舞台服裝委託|Stage costume brief')+'</div><h1>'+title()+'</h1>'+
@@ -146,16 +146,18 @@ function sheet(){
  const d=current();
  const parent=session.versions[session.parents?.[shown]];
  const changes=parent ? keys.filter(k=>parent[k]!==d[k]).map(k=>nameOf(parent,k)+' → '+nameOf(d,k)).join(' · ') : '';
- return '<div class="kicker">'+t('舞台服裝設計單|Costume specification')+'</div><h1>'+title()+'</h1><p>'+t('客戶 · 澄　定稿 |Ching · Final look ')+num(shown+1)+'</p>'+
+ return '<div class="deliverable"><div class="kicker">'+t('舞台服裝設計單|Costume specification')+'</div><h1>'+title()+'</h1><p>'+t('客戶 · 澄　定稿 |Ching · Final look ')+num(shown+1)+'</p>'+
  '<dl>'+keys.map(k=>'<dt>'+t(fields[k].title)+'</dt><dd>'+nameOf(d,k)+' · '+option(d,k)[1]+'</dd>').join('')+'</dl>'+
  '<p>'+t('基本製作 42 · 總計 |Base 42 · Total ')+cost(d)+' / 100</p>'+
  (changes?'<strong>'+t('改稿紀錄|Revision')+'</strong><p>'+changes+'</p>':'')+
- '<strong>'+t('我的設計取捨|My decision')+'</strong><p class="own">'+esc(session.why)+'</p><strong>'+t('下一次試身|Next fitting')+'</strong><p class="own">'+esc(session.test)+'</p>'+
- '<button class="primary" id="print">'+t('列印或儲存 PDF|Print or save PDF')+'</button><button class="secondary" id="reopen">'+t('編輯說明|Edit notes')+'</button>';
+ '<strong>'+t('我的設計取捨|My decision')+'</strong><p class="own">'+esc(session.why)+'</p><strong>'+t('下一次試身|Next fitting')+'</strong><p class="own">'+esc(session.test)+'</p></div>'+
+ '<p class="muted noPrint">'+t('可列印或匯出設計單，帶去與導師討論取捨，或回到|Export this sheet to discuss your trade-offs with a tutor, or compare roles in your ')+'<a class="link" href="../#log">'+t('預演總覽|rehearsal log')+'</a>.</p>'+
+ '<button class="primary noPrint" id="print">'+t('列印或儲存 PDF|Print or save PDF')+'</button><button class="secondary noPrint" id="saveText">'+t('儲存文字檔|Save text')+'</button><button class="secondary noPrint" id="reopen">'+t('編輯說明|Edit notes')+'</button>';
 }
 function render(focus){
  document.documentElement.lang=en?'en':'zh-HK';
  $('language').textContent=en?'中文':'EN';
+ $('allStudios').textContent=t('← 所有工作室|← All studios');
  $('instructions').textContent=t('委託詳情|Brief');
  const step=session.mode==='design'?0:session.mode==='review'?1:2;
  $('steps').innerHTML=['設計樣衣|Design','試身與修改|Fitting','交付|Handoff'].map((s,i)=>'<span '+(i===step?'aria-current="step"':'')+'>'+t(s)+'</span>').join('');
@@ -270,6 +272,17 @@ document.addEventListener('click',e=>{
   case 'finish':navigate('sheet');break;
   case 'reopen':navigate('explain');break;
   case 'print':window.print();break;
+  case 'saveText':{
+    const node=document.querySelector('.deliverable');
+    if(!node)break;
+    const file=new Blob([node.innerText],{type:'text/plain;charset=utf-8'});
+    const link=document.createElement('a');
+    link.download='fashion-handoff.txt';
+    link.href=URL.createObjectURL(file);
+    link.click();
+    setTimeout(()=>URL.revokeObjectURL(link.href),5000);
+    break;
+  }
   case 'restart':
    $('info').innerHTML='<h2>'+t('清除這次委託？|Clear this project?')+'</h2><p>'+t('所有樣衣和設計說明都會刪除。|This deletes all drafts and notes.')+'</p><button class="close secondary">'+t('取消|Cancel')+'</button><button id="confirm" class="primary">'+t('清除並重新開始|Clear and restart')+'</button>';
    $('info').querySelector('.close').focus();break;

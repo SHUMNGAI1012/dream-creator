@@ -60,26 +60,31 @@ function source(key){
 }
 function clip(key){
  const d=state.field
- const saved=d.pins.some(pin=>pin.key===key)
- return '<blockquote data-quote="'+key+'">'+quote(key)+'</blockquote>'+btn('clip'+key,saved?'✓ In notebook':'+ Clip evidence','clip',saved?'disabled':'')
+ const full=quote(key)
+ const matching=d.pins.filter(pin=>pin.key===key)
+ const count=matching.length
+ const fullSaved=matching.some(pin=>pin.text===full)
+ const label=count===0?'+ Clip evidence':!fullSaved?'+ Clip another excerpt ('+count+' saved)':'✓ Saved ('+count+') · Highlight to clip more'
+ return '<blockquote data-quote="'+key+'">'+full+'</blockquote>'+btn('clip'+key,label,'clip')
 }
 function personNav(){
  const d=state.field
  return '<aside class="sources"><small class="eyebrow">Fieldwork</small>'+people.map((person,i)=>
-  btn('source'+i,'<img src="'+person.image+'.jpg" alt=""><span><b>'+person.name+'</b><small>'+person.role+'</small></span>','who',pressed(i===d.source))).join('')+
+  btn('source'+i,'<img src="'+person.image+'.jpg" alt="" width="44" height="44"><span><b>'+person.name+'</b><small>'+person.role+'</small></span>','who',pressed(i===d.source))).join('')+
   btn('source3','<span class="folder">≡</span><span><b>Records</b><small>Email, hours & log</small></span>','who',pressed(d.source===3))+
   '<p class="muted">Scripted interviews and fictional records. Portraits are illustrative.</p></aside>'
 }
 function interview(){
  const d=state.field,i=d.source
- if(i===3)return '<section class="transcript"><h2>Service records</h2>'+records.map(([title],idx)=>'<article><b>'+title+'</b>'+clip('3:'+idx)+'</article>').join('')+'</section>'
+ const tip='<p class="muted">Tip: Highlight any specific phrase before clicking Clip, or clip the whole reply.</p>'
+ if(i===3)return '<section class="transcript"><h2>Service records</h2>'+tip+records.map(([title],idx)=>'<article><b>'+title+'</b>'+clip('3:'+idx)+'</article>').join('')+'</section>'
  const person=people[i]
  const asked=d.asked[i]
  const questions=person.questions.map(([q,,parent],j)=>{
    if(asked.includes(j)||parent!==undefined&&!asked.includes(parent))return ''
    return btn('ask'+j,(parent!==undefined?'↳ ':'')+q,'question')
  }).join('')
- return '<section class="transcript"><div class="identity"><img src="'+person.image+'.jpg" alt=""><div><h2>'+person.name+'</h2><small>'+person.role+'</small></div></div>'+
+ return '<section class="transcript"><div class="identity"><img src="'+person.image+'.jpg" alt="" width="76" height="76"><div><h2>'+person.name+'</h2><small>'+person.role+'</small></div></div>'+tip+
  '<article>'+clip(i+':-1')+'</article>'+
  asked.map(j=>'<article id="reply'+j+'"><small>You asked</small><b>'+person.questions[j][0]+'</b>'+clip(i+':'+j)+'</article>').join('')+
  (questions?'<section class="prompts"><small class="eyebrow">Ask '+person.name+'</small>'+questions+'</section>':'<p>End of interview. Compare this account with the service records.</p>')+'</section>'
@@ -124,18 +129,18 @@ function prototype(){
  (d.previous?'<details><summary>Compare previous wording</summary><p>'+escape(d.previous)+'</p></details>':'')+
  '</div><div class="mock"><small>Harbour Library · Email preview</small><h2>Camera kit C04</h2><p id="preview">'+escape(d.message)+'</p></div></div>'+
  '<div class="memo"><h2>Make the case</h2>'+d.pins.filter(p=>p.group).map(pin=>'<p><small>'+groups[pin.group]+' · '+source(pin.key)+'</small>“'+escape(pin.text)+'”</p>').join('')+
- input('claim','What did you learn?',d.claim)+input('limit','What could the evidence be missing?',d.limit)+input('next','What would you test with borrowers next?',d.next)+
+ input('claim','What did you learn?',d.claim)+input('systemic','Beyond the email: what wider service change would you propose?',d.systemic,'e.g. main-desk handoff after 17:00, pickup locker, or booking-time conflict alert')+input('limit','What could the evidence be missing?',d.limit)+input('next','What would you test with borrowers next?',d.next)+
  '<div class="tools">'+btn('notebook','Review evidence','quiet')+btn('publish','Create field report','primary','id="finish" '+(canPublish()?'':'disabled'))+'</div></div>'
 }
 export function canPublish(){
  const d=state.field
- return ready()&&[d.claim,d.message,d.limit,d.next].every(s=>s?.trim())
+ return ready()&&[d.claim,d.message,d.systemic,d.limit,d.next].every(s=>s?.trim())
 }
 function report(){
  const d=state.field
  return '<section class="paper"><div class="deliverable"><small>Harbour Library · Simulated field study</small><h1>Camera collection</h1><h2>Finding</h2><p>'+escape(d.claim)+'</p>'+
  [1,2].map(g=>'<h2>'+groups[g]+'</h2>'+d.pins.filter(p=>p.group===g).map(p=>'<p>“'+escape(p.text)+'”<br>— '+source(p.key)+'</p>').join('')).join('')+
- '<h2>Limits</h2><p>'+escape(d.limit)+'</p>'+(d.previous&&d.previous!==d.message?'<h2>Previous draft</h2><p>'+escape(d.previous)+'</p>':'')+'<h2>Proposed confirmation</h2><p>'+escape(d.message)+'</p><h2>Next study</h2><p>'+escape(d.next)+'</p></div>'+files()+btn('prototype','Edit report','link noPrint')+'</section>'
+ '<h2>Limits</h2><p>'+escape(d.limit)+'</p>'+(d.previous&&d.previous!==d.message?'<h2>Previous draft</h2><p>'+escape(d.previous)+'</p>':'')+'<h2>Proposed confirmation</h2><p>'+escape(d.message)+'</p><h2>Wider service proposal</h2><p>'+escape(d.systemic)+'</p><h2>Next study</h2><p>'+escape(d.next)+'</p></div><p class="muted noPrint">Export this field report to discuss your findings with a tutor or team, or compare roles in your <a class="link" href="#log">rehearsal log</a>.</p>'+files()+btn('prototype','Edit report','link noPrint')+'</section>'
 }
 export function research(){
  const d=state.field
@@ -175,8 +180,12 @@ export function handleField(a,render){
  if(a.startsWith('clip')){
    const key=a.slice(4)
    const text=selection?.key===key&&quote(key).includes(selection.text)?selection.text:quote(key)
-   d.pins.push({key,text,group:0})
    selection=null
+   if(d.pins.some(p=>p.key===key&&p.text===text)){
+     announce('Already in notebook. Highlight a different phrase to clip a separate excerpt.')
+     return
+   }
+   d.pins.push({key,text,group:0})
    announce('Clipped to your notebook.')
  }
  if(a.startsWith('removePin'))d.pins.splice(Number(a.slice(9)),1)
